@@ -235,23 +235,28 @@ impl App {
             } else {
                 CursorIcon::ColResize
             }
-        } else if matches!(
-            self.pointer.drag,
-            Drag::Splitter { .. }
-                | Drag::LogDivider { .. }
-                | Drag::LogBranches { .. }
-                | Drag::DiffFiles { .. }
-                | Drag::LogColumn { .. }
-                | Drag::LogRefsColumn { .. }
-        ) || matches!(
-            self.pointer.hover,
-            Hover::Splitter
-                | Hover::Log(crate::app::git::log::LogTarget::Divider)
-                | Hover::Log(crate::app::git::log::LogTarget::BranchesEdge)
-                | Hover::Log(crate::app::git::log::LogTarget::AuthorEdge)
-                | Hover::Log(crate::app::git::log::LogTarget::RefsEdge)
-                | Hover::Diff(crate::app::DiffTarget::FilesEdge | crate::app::DiffTarget::Split)
-        ) {
+        } else if self.markdown_toc_resize_active()
+            || matches!(
+                self.pointer.drag,
+                Drag::Splitter { .. }
+                    | Drag::LogDivider { .. }
+                    | Drag::LogBranches { .. }
+                    | Drag::DiffFiles { .. }
+                    | Drag::LogColumn { .. }
+                    | Drag::LogRefsColumn { .. }
+            )
+            || matches!(
+                self.pointer.hover,
+                Hover::Splitter
+                    | Hover::Log(crate::app::git::log::LogTarget::Divider)
+                    | Hover::Log(crate::app::git::log::LogTarget::BranchesEdge)
+                    | Hover::Log(crate::app::git::log::LogTarget::AuthorEdge)
+                    | Hover::Log(crate::app::git::log::LogTarget::RefsEdge)
+                    | Hover::Diff(
+                        crate::app::DiffTarget::FilesEdge | crate::app::DiffTarget::Split
+                    )
+            )
+        {
             CursorIcon::ColResize
         } else if matches!(
             self.pointer.hover,

@@ -3,6 +3,7 @@
 use super::*;
 use crate::app::diff::DIFF_HSCROLL;
 use crate::app::lsp::tip::TipCard;
+use crate::app::preview::markdown::TocTarget;
 
 impl App {
     /// 把顶栏当前的命中测试区域同步给窗口过程。
@@ -224,6 +225,7 @@ impl App {
             self.target_at(x, y),
             Target::Scrollbar(..)
                 | Target::MarkdownHandle(_)
+                | Target::MarkdownToc(TocTarget::Resize)
                 | Target::Minimap
                 | Target::Splitter
                 | Target::TerminalDivider(_)
@@ -662,6 +664,9 @@ impl App {
         let toc = (self.preview.markdown.area.contains(x, y))
             .then(|| hit(&self.hits.markdown_toc, x, y))
             .flatten();
+        if toc == Some(TocTarget::Resize) {
+            return Target::MarkdownToc(TocTarget::Resize);
+        }
         let over_toc = toc.is_some();
         if let Some((bar, grab)) = self.scrollbar_at(x, y).filter(|(bar, _)| {
             !(over_row && *bar == Scrollbar::Tree

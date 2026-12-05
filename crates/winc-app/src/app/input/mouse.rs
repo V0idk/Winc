@@ -125,6 +125,7 @@ impl App {
         }
         let was_scrollbar = matches!(self.pointer.drag, Drag::Scrollbar { .. });
         let was_diff_split = matches!(self.pointer.drag, Drag::DiffSplit { .. });
+        let was_toc_resize = matches!(self.pointer.drag, Drag::MarkdownTocResize { .. });
         let was_divider = matches!(
             self.pointer.drag,
             Drag::Splitter { .. }
@@ -153,6 +154,14 @@ impl App {
         if persist_layout {
             self.remember_session();
         }
+        if button == MouseButton::Left
+            && let Drag::MarkdownTocResize {
+                current: Some(width),
+                ..
+            } = self.pointer.drag
+        {
+            self.update_state(move |state| state.markdown_toc_width = Some(width));
+        }
         if matches!(self.pointer.drag, Drag::ImageResize) {
             self.finish_image_resize();
         }
@@ -170,11 +179,11 @@ impl App {
         if was_divider {
             self.request_redraw();
         }
-        // 松开连接带后重绘，去掉拖动时的强调色竖线。
-        if was_diff_split {
+        // 松开连接带或标题列表边缘后重绘，去掉拖动时的强调色竖线。
+        if was_diff_split || was_toc_resize {
             self.request_redraw();
         }
-        if was_scrollbar || was_tab || was_block || was_diff_split {
+        if was_scrollbar || was_tab || was_block || was_diff_split || was_toc_resize {
             self.refresh_pointer_hover();
         }
         self.update_cursor_icon();
