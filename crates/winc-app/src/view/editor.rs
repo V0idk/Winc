@@ -46,6 +46,15 @@ use crate::app::{BraceKey, Focus, MARK_W, PlaceholderAction, fold_column, mark_x
 use crate::layout::{GIT_LANE, MARK_LANE, Ruler, editor_content_height};
 use crate::system;
 
+/// 行号栏、缩略图和概览标尺使用的改动颜色。
+pub(super) fn line_change_color(p: &Palette, hunk: &winc_core::diff::LineHunk) -> Color {
+    if hunk.new.is_empty() {
+        p.git_deleted
+    } else {
+        diff::hunk_shade(p, hunk).mark
+    }
+}
+
 /// 行号栏里问题圆点的直径（逻辑像素，6）：LaTeX 编译出错的行和带语言服务器诊断的行。
 ///
 /// 与书签标记同宽，放在书签的位置；诊断说明卡片中的级别圆点同样大小。

@@ -14,8 +14,7 @@ use winc_i18n::t;
 
 use crate::app::{ChangeTarget, fold_column};
 use crate::icons::Direction;
-use crate::view::diff::hunk_shade;
-use crate::view::editor::{LineStyle, draw_glyph_run};
+use crate::view::editor::{LineStyle, draw_glyph_run, line_change_color};
 use crate::view::*;
 
 /// 标题栏的最小高度（逻辑像素）；绘制时向上取整到行高的整数倍，使卡片覆盖整数行。
@@ -46,7 +45,7 @@ pub(in crate::view) fn draw_change_popup(app: &mut App, frame: &mut Frame<'_>) {
     let tab = doc.tab_width(app.editor.tab_width);
     let p = &*app.palette;
     // 标题栏的色条与行号栏的标记同色；原内容按删除的配色绘制。
-    let shade = hunk_shade(p, &hunk);
+    let mark = line_change_color(p, &hunk);
     let removed = p.diff_deleted;
     let lh = app.fonts.line_height;
     let cell = app.metrics.cell;
@@ -133,7 +132,7 @@ pub(in crate::view) fn draw_change_popup(app: &mut App, frame: &mut Frame<'_>) {
     let header = Rect::new(card.x, top, card.w, header_rows as f32 * lh);
     let (_, cy) = center(header);
     let chip = Rect::new(card.x + 12.0, cy - 6.0, 3.0, 12.0);
-    frame.rect_clipped(chip, 1.5, shade.mark, card);
+    frame.rect_clipped(chip, 1.5, mark, card);
     let mut tx = chip.right() + 8.0;
     ui_text_small(frame, app, tx, header, &title, p.text, card);
     tx += title_w + 10.0;

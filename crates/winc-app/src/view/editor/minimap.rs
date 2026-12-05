@@ -545,6 +545,19 @@ pub(super) fn draw_minimap(app: &mut App, frame: &mut Frame<'_>, index: usize) {
             area,
         );
     }
+    if !app.merge_panes_placed() {
+        for hunk in app.git.changes.hunks(doc.id) {
+            let range = ruler_rows(doc, hunk);
+            let y = row_y(range.start);
+            let (y, height) = if range.is_empty() {
+                (y - row_height / 2.0, row_height.max(2.0))
+            } else {
+                (y, row_y(range.end) - y)
+            };
+            let mark = Rect::new(area.right() - MARK_W, y, MARK_W, height);
+            frame.rect_clipped(mark, 0.0, line_change_color(p, hunk), area);
+        }
+    }
 }
 
 impl MinimapGlyph {
