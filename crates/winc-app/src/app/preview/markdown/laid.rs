@@ -1214,7 +1214,15 @@ fn hit_in(laid: &Laid, x: f32, y: f32) -> Option<Hit> {
     best.map(|(_, hit)| hit)
 }
 
-/// 可编辑的预览左侧写行号的各显示行：原文行号（从 0 起）和显示行的基线（相对内容顶部）。
+/// 预览左侧写原文行号的一个显示行，纵坐标相对内容顶部。
+pub(crate) struct SourceLine {
+    pub(crate) line: usize,
+    pub(crate) baseline: f32,
+    pub(crate) top: f32,
+    pub(crate) height: f32,
+}
+
+/// 预览左侧写原文行号的各显示行。
 ///
 /// 只看上下范围与 `view`（相对内容顶部）相交的顶层块。显示行从原文一行的开头排起（之前只有
 /// `#`、`>`、列表记号、`|` 这类标记）时才写行号：段落里几行原文连成一段文字，折行和连上的
@@ -1223,32 +1231,43 @@ pub(crate) fn source_lines(
     laid: &Laid,
     rope: &ropey::Rope,
     view: std::ops::Range<f32>,
-) -> Vec<(usize, f32)> {
+) -> Vec<SourceLine> {
     let first = laid
         .tops
         .partition_point(|&t| t <= view.start)
         .saturating_sub(1);
     let last = laid.tops.partition_point(|&t| t < view.end);
-    // 每个显示行最左边的一段：（基线，横坐标，在原文中的位置）。
-    let mut rows: Vec<(f32, f32, usize)> = Vec::new();
-    for (top, _, x, baseline, _, span, block, _) in laid.spans(first..last) {
+    // 每个显示行最左边的一段：（基线，横坐标，字号，在原文中的位置）。
+    let mut rows = Vec::new();
+    for (top, _, x, baseline, size, span, block, _) in laid.spans(first..last) {
         let (Some(start), Some(range)) = (span.source, laid.ranges.get(block)) else {
             continue;
         };
         let y = top + baseline;
         if (view.start..=view.end).contains(&y) {
-            rows.push((y, x, (range.start + start as usize).min(rope.len_bytes())));
+            rows.push((
+                y,
+                x,
+                size,
+                (range.start + start as usize).min(rope.len_bytes()),
+            ));
         }
     }
     rows.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
     rows.dedup_by(|b, a| (a.0 - b.0).abs() < 0.5);
     rows.into_iter()
-        .filter_map(|(y, _, from)| {
+        .filter_map(|(baseline, _, size, from)| {
             // 解析之后又输入了文字时，记下的位置可能落在多字节字符中间：先对齐到字符边界。
             let from = rope.char_to_byte(rope.byte_to_char(from));
             let line = rope.byte_to_line(from);
             let prefix = rope.byte_slice(rope.line_to_byte(line)..from);
-            prefix.chars().all(is_markup).then_some((line, y))
+            let (top, height) = line_box(baseline, size);
+            prefix.chars().all(is_markup).then_some(SourceLine {
+                line,
+                baseline,
+                top,
+                height,
+            })
         })
         .collect()
 }

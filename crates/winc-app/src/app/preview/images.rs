@@ -514,6 +514,7 @@ impl App {
         // 分栏和预览解析的是同一段文字：版本没变时把已经解析好的图交过去，不再解析一遍，
         // 只按新的大小重画。
         let (id, revision) = (doc.id, doc.revision);
+        let changed = doc.preview_mode() != mode;
         let split = &self.preview.split;
         let from_split = split
             .picture
@@ -524,6 +525,9 @@ impl App {
         if !doc.set_preview_mode(mode) {
             self.flash(winc_i18n::t!("preview-mode-unsupported"));
             return;
+        }
+        if changed {
+            self.git.changes.popup = None;
         }
         match mode {
             PreviewMode::Preview => {

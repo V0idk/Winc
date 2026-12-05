@@ -21,6 +21,7 @@ use area::draw_text_area;
 pub(super) use caret::*;
 pub(super) use glyphs::*;
 pub(crate) use minimap::MinimapCache;
+pub(in crate::view) use minimap::draw_minimap;
 pub(in crate::view) use picture::*;
 pub(in crate::view) use placeholder::draw_waiting;
 use placeholder::*;

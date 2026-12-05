@@ -35,7 +35,7 @@ pub(in crate::view) use viewer::draw_diagram_view;
 
 mod drag_view;
 mod overlay;
-use overlay::{caret_bar, draw_heading_folds, draw_source_numbers, room_below};
+use overlay::{caret_bar, draw_heading_folds, draw_source_gutter, room_below};
 use winc_typeset::Item;
 
 use crate::app::preview::markdown::laid::*;
@@ -128,6 +128,23 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
     let p = &*palette;
     frame.surface(area, p.editor_bg);
     app.preview.markdown.area = area;
+    let track = area;
+    let split = track != app.layout.editor;
+    let markdown = app.editor.active.filter(|&i| {
+        app.editor.documents[i].preview_kind() == Some(winc_editor::PreviewKind::Markdown)
+    });
+    let minimap = markdown.filter(|_| !split && app.layout.minimap.w > 0.0);
+    let area = if minimap.is_some() {
+        Rect {
+            w: app.layout.minimap.x - area.x,
+            ..area
+        }
+    } else {
+        area
+    };
+    if let Some(index) = markdown.filter(|_| !split) {
+        app.update_line_changes(index);
+    }
     // 可编辑的预览在排版之前取得当前文字的解析结果，本帧即按最新的结构显示。
     app.parse_markdown_inline();
     // 第一次解析还没回来：先留空。
@@ -144,7 +161,8 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
     let left = (area.x + (area.w - width) / 2.0).round();
     // 有标题列表时正文左侧为指示条留出位置，留白不足时正文右移并变窄。钉住的列表占一列，
     // 同样由正文让出；让出后正文窄于 `TOC_PINNED_BODY` 时只保留指示条的位置。
-    let numbers = number_room(app, frame);
+    let source_numbers = markdown.is_some() || app.markdown_live();
+    let numbers = number_room(app, frame, source_numbers);
     let narrowed = |to: f32| (area.right() - pad - to).floor();
     let outline = shows_outline(app) && has_outline(&parsed);
     let bars = area.x + TOC_ROOM + numbers;
@@ -153,6 +171,10 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
     let (mut left, mut width) = match (outline, pinned) {
         (true, true) if left < pushed => (pushed, width.min(narrowed(pushed))),
         (true, _) if left < bars => (bars, width.min(narrowed(bars)).max(1.0)),
+        (false, _) if left < area.x + numbers + 4.0 => {
+            let left = area.x + numbers + 4.0;
+            (left, width.min(narrowed(left)).max(1.0))
+        }
         _ => (left, width),
     };
     // 可以拖动块时，正文左侧依次预留把手、折叠箭头和行号栏的位置；仅当居中后的左侧留白不足时右移。
@@ -197,8 +219,8 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
         text: p.text,
         background: p.editor_bg,
         images: app.preview.markdown.images_version,
-        // 可编辑的预览在左侧按原文编行号，代码块里不再另编。
-        numbers: app.markdown_line_numbers_on() && !app.markdown_live(),
+        // Markdown 在左侧按原文编行号，代码块里不再另编。
+        numbers: app.markdown_line_numbers_on() && !source_numbers,
         code_wrap: !app.state.markdown_code_nowrap,
         tall: (area.h * TALL_SHARE).round().max(TALL_MIN),
         bleed,
@@ -259,7 +281,7 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
     app.preview.markdown.layout = Some(laid);
     app.follow_live_caret();
     // 分栏时预览跟随源代码滚动，切到仅预览时对齐一次。
-    if area != app.layout.editor {
+    if split {
         app.sync_markdown_scroll();
     } else {
         app.align_markdown_once();
@@ -298,7 +320,7 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
     // 围栏代码块的语言按钮改写文档：只在可以直接编辑的预览中出现。
     let editable = app.markdown_live();
     // 分栏时编辑区光标在预览上的位置。
-    let mirrored = (area != app.layout.editor)
+    let mirrored = split
         .then(|| app.markdown_caret_source())
         .flatten()
         .and_then(|source| laid.caret_point(source));
@@ -373,7 +395,7 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
     // 可横向滚动的表格的滚动条，各块绘制完成后再绘制：（块，表格，显示区域，滚动位置）。
     let mut bars = Vec::new();
     // 分栏时将正文裁剪到上边距以下，保留整个预览区域用于定位和绘制滚动条。
-    let body = if area == app.layout.editor {
+    let body = if !split {
         area
     } else {
         Rect::new(area.x, area.y + pad, area.w, (area.h - pad).max(0.0))
@@ -850,7 +872,7 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
         );
     }
     // 画在标题的折叠箭头之后（见 `draw_heading_folds`）。
-    let caret_bar = caret.map(|(_, y, h)| caret_bar(&laid, (y, h), area.y - scroll));
+    let caret_bar = caret.map(|(_, y, h)| caret_bar(&laid, (y, h), area.y - scroll, numbers > 0.0));
     // 正文中的组字已排入所在的行：光标绘制在其中输入法的光标处，没有光标时不绘制。
     let inline = laid.blocks.iter().any(|entry| entry.block.preedit);
     let composing = composing.filter(|_| inline);
@@ -976,13 +998,16 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
         );
         frame.rect_clipped(bar, 1.0, p.caret, body);
     }
-    draw_source_numbers(app, frame, area, &arrows);
+    draw_source_gutter(app, frame, area, track, &arrows, markdown.is_some());
     draw_broken_links(app, frame, area);
     // 拖动把手和浮动卡片画在选区工具栏和展开的标题列表之下。
     drag_view::draw(app, frame, area);
     toolbar::draw_selection_toolbar(app, frame, area);
     draw_toc(app, frame, area, body, pad);
 
+    if let Some(index) = minimap {
+        crate::view::editor::draw_minimap(app, frame, index);
+    }
     // 和编辑区的滚动条一样：平时隐藏，滚动、悬停时显示，可以拖动。
     let owner = app.editor.active().map_or(0, |doc| doc.id.0);
     let content = app.preview.markdown.height;
@@ -996,7 +1021,7 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
         frame,
         ScrollArea::Markdown,
         owner,
-        area,
+        track,
         scroll,
         content,
     );
@@ -1011,8 +1036,8 @@ const TALL_SHARE: f32 = 0.66;
 const TALL_MIN: f32 = 320.0;
 
 /// 原文行号在正文左侧占用的宽度（逻辑像素）：最大行号的宽度加上与正文的间距；不写行号时为 0。
-fn number_room(app: &App, frame: &mut Frame<'_>) -> f32 {
-    if !app.markdown_line_numbers_on() || !app.markdown_live() {
+fn number_room(app: &App, frame: &mut Frame<'_>, source_numbers: bool) -> f32 {
+    if !app.markdown_line_numbers_on() || !source_numbers {
         return 0.0;
     }
     let Some(rope) = app.editor.active().and_then(|d| d.text().rope()) else {

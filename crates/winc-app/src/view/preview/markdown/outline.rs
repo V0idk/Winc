@@ -59,7 +59,7 @@ pub(super) fn draw_toc(app: &mut App, frame: &mut Frame<'_>, area: Rect, body: R
         return;
     };
     // 可编辑的预览在正文左侧显示原文行号，指示条位于行号左侧。
-    let numbers = number_room(app, frame);
+    let numbers = app.hits.markdown_numbers;
     if laid.left - numbers - area.x < TOC_ROOM {
         return;
     }

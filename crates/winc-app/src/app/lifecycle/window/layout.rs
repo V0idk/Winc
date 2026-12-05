@@ -245,6 +245,10 @@ impl App {
         // 缩略图占的宽度（逻辑像素，取自调参），右边一段让给滚动条。
         const MINIMAP_W: f32 = 84.0;
         self.layout.minimap = Rect::default();
+        let markdown = self.editor.active().is_some_and(|doc| {
+            doc.preview_kind() == Some(winc_editor::PreviewKind::Markdown)
+                && doc.preview_mode() == winc_editor::PreviewMode::Preview
+        });
         let shows_code = self.editor.active().is_some_and(|doc| {
             doc.shows_text()
                 && doc.diff.is_none()
@@ -252,16 +256,19 @@ impl App {
                 && doc.preview_mode() != winc_editor::PreviewMode::Preview
         }) && !self.combined_active();
         let l = &mut self.layout;
-        if self.config.minimap != Some(true) || !shows_code || l.editor.w < MINIMAP_MIN {
+        if self.config.minimap != Some(true)
+            || !(shows_code || markdown)
+            || l.editor.w < MINIMAP_MIN
+        {
             return;
         }
-        l.text.w = (l.text.w - MINIMAP_W).max(0.0);
-        l.minimap = Rect::new(
-            l.text.right(),
-            l.editor.y,
-            MINIMAP_W - SCROLLBAR_HIT,
-            l.editor.h,
-        );
+        let left = if markdown {
+            l.editor.right() - MINIMAP_W
+        } else {
+            l.text.w = (l.text.w - MINIMAP_W).max(0.0);
+            l.text.right()
+        };
+        l.minimap = Rect::new(left, l.editor.y, MINIMAP_W - SCROLLBAR_HIT, l.editor.h);
     }
 
     /// 分栏预览：编辑区按 [`App::split_position`] 左右或上下分开，一边是行号栏和文字，另一边
