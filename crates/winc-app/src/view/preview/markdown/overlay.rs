@@ -1,16 +1,19 @@
-//! 预览叠加层：行号、分栏光标竖条、标题折叠箭头和选区行判断。
+//! 预览叠加层：行号、改动标记、分栏光标竖条、标题折叠箭头和选区行判断。
 
 use super::*;
+use crate::app::MARK_W;
+use crate::layout::{GIT_LANE, Ruler};
+use crate::view::editor::{DELETED_MARK_MAX_HALF, draw_deleted_mark, line_change_color};
 
-/// 在可编辑预览的左侧留白里写原文行号（见 `laid::source_lines`），光标所在的行颜色深一些。
-///
-/// 关闭行号设置时、只读的预览中不写；留白放不下最大的行号时也不写。
-///
-/// `skip` 是画了折叠箭头的行，不再写行号。
-pub(super) fn draw_source_numbers(app: &App, frame: &mut Frame<'_>, area: Rect, skip: &[usize]) {
-    if !app.markdown_line_numbers_on() || !app.markdown_live() {
-        return;
-    }
+/// 写原文行号并画改动标记。`skip` 中的行已经画了折叠箭头。
+pub(super) fn draw_source_gutter(
+    app: &mut App,
+    frame: &mut Frame<'_>,
+    area: Rect,
+    track: Rect,
+    skip: &[usize],
+    markdown: bool,
+) {
     let (Some(laid), Some(doc)) = (app.preview.markdown.layout.as_ref(), app.editor.active())
     else {
         return;
@@ -18,39 +21,106 @@ pub(super) fn draw_source_numbers(app: &App, frame: &mut Frame<'_>, area: Rect, 
     let Some(rope) = doc.text().rope() else {
         return;
     };
-    let p = &*app.palette;
-    let size = app.fonts.code;
-    let cell = frame.measure(Font::mono(size), "0");
-    let right = laid.left - drag::NUMBER_GAP;
-    if laid.left - number_room(app, frame) < area.x + 4.0 {
+    let hunks = if markdown && !app.merge_panes_placed() {
+        app.git.changes.hunks(doc.id)
+    } else {
+        &[]
+    };
+    let numbers = app.hits.markdown_numbers > 0.0;
+    if !numbers && hunks.is_empty() {
         return;
     }
-    let lit = selected_rows(laid, rope, &doc.selection);
     let top = drawn_scroll(app.preview.markdown.scroll()) - laid.pad;
-    let lines = crate::app::preview::markdown::laid::source_lines(laid, rope, top..top + area.h);
-    for (line, y) in lines {
-        if skip.contains(&line) {
-            continue;
+    let lines = source_lines(laid, rope, top..top + area.h);
+    let p = &*app.palette;
+    if numbers && laid.left - app.hits.markdown_numbers >= area.x + 4.0 {
+        let size = app.fonts.code;
+        let cell = frame.measure(Font::mono(size), "0");
+        let right = laid.left - drag::NUMBER_GAP;
+        let lit = selected_rows(laid, rope, &doc.selection);
+        for row in &lines {
+            if skip.contains(&row.line) {
+                continue;
+            }
+            let number = (row.line + 1).to_string();
+            let x = right - number.len() as f32 * cell;
+            let color = if lit.contains(row.line, row.baseline) {
+                p.text_muted
+            } else {
+                p.text_dim
+            };
+            let baseline = area.y + row.baseline - top;
+            frame.text(Font::mono(size), (x, baseline), &number, color, area);
         }
-        let number = (line + 1).to_string();
-        let x = right - number.len() as f32 * cell;
-        // 行号只作定位参考，比正文的次要色更淡；光标或选区所在显示行的行号用次要色。
-        let color = match lit.contains(line, y) {
-            true => p.text_muted,
-            false => p.text_dim,
-        };
-        let baseline = area.y + y - top;
-        frame.text(Font::mono(size), (x, baseline), &number, color, area);
+    }
+    if hunks.is_empty() {
+        return;
+    }
+
+    // 预览里的空行、围栏等可能没有显示行。没有行号的位置按两侧块的排版位置换算。
+    let points = laid.sync_points(rope.len_lines());
+    let y_of = |line| interpolate(&points, line as f32, false);
+    let row_of = |line| lines.iter().find(|row| row.line == line);
+    let origin = area.y - drawn_scroll(app.preview.markdown.scroll());
+    let x = laid.left - DELETED_MARK_MAX_HALF - 1.0;
+    let ruler = Ruler::new(track, (laid.height + laid.pad * 2.0).ceil() as usize);
+    for (index, h) in hunks.iter().enumerate() {
+        let color = line_change_color(p, h);
+        let y = y_of(h.new.start);
+        let start = row_of(h.new.start).map_or(y.max(laid.pad), |row| row.top + laid.pad);
+        let lit =
+            app.pointer.hover == Hover::ChangeMark(index)
+                || app.git.changes.popup.is_some_and(|popup| {
+                    popup.doc == doc.id && popup.hunk == index && popup.markdown
+                });
+        let hit = if h.new.is_empty() {
+            draw_deleted_mark(frame, (x, origin + start), color, lit, area);
+            Rect::new(
+                x - 2.0,
+                origin + start - DELETED_MARK_MAX_HALF,
+                DELETED_MARK_MAX_HALF + 3.0,
+                DELETED_MARK_MAX_HALF * 2.0,
+            )
+        } else {
+            let end = row_of(h.new.end - 1)
+                .map_or_else(|| y_of(h.new.end), |row| row.top + row.height + laid.pad);
+            let height = (end - start).max(2.0);
+            let width = if lit { MARK_W + 1.0 } else { MARK_W };
+            frame.rect_clipped(
+                Rect::new(x, origin + start, width, height),
+                0.0,
+                color,
+                area,
+            );
+            Rect::new(x - 2.0, origin + start, MARK_W + 4.0, height)
+        }
+        .intersect(area);
+        if hit.w > 0.0 && hit.h > 0.0 {
+            app.hits.markdown_changes.push((hit, index, h.clone()));
+        }
+        ruler.mark(
+            frame,
+            GIT_LANE,
+            y.round() as usize..y_of(h.new.end).round() as usize,
+            color,
+        );
     }
 }
 
-/// 分栏时标出编辑区光标所在行的竖条（窗口坐标）：宽 2 逻辑像素，在内容左边的留白正中。
+/// 分栏时标出编辑区光标所在行的竖条（窗口坐标）：有行号时画在行号右边的空隙中。
 ///
 /// `(y, h)` 是光标的上边缘（内容坐标，含上边距）和高度，`top` 是内容坐标原点的窗口纵坐标。所在
 /// 行是向左展开的表格时，竖条随表格的左边缘左移，不压在表格上。
-pub(crate) fn caret_bar(laid: &Laid, (y, h): (f32, f32), top: f32) -> Rect {
-    let spread = (laid.table_span(y + h / 2.0 - laid.pad)).map_or(0.0, |(x, _)| x.min(0.0));
-    Rect::new(laid.left + spread - laid.pad / 2.0 - 1.0, top + y, 2.0, h)
+pub(super) fn caret_bar(laid: &Laid, (y, h): (f32, f32), top: f32, numbers: bool) -> Rect {
+    let offset = if numbers {
+        3.0 - drag::NUMBER_GAP
+    } else {
+        let spread = laid
+            .table_span(y + h / 2.0 - laid.pad)
+            .map_or(0.0, |(x, _)| x.min(0.0));
+        spread - laid.pad / 2.0
+    };
+    Rect::new(laid.left + offset - 1.0, top + y, 2.0, h)
 }
 
 /// 在标题左边画收起、展开下面一节的箭头：鼠标在标题上时显示，收起的标题一直显示，朝右；
@@ -72,7 +142,7 @@ pub(super) fn draw_heading_folds(
     let scroll = drawn_scroll(app.preview.markdown.scroll());
     let (mx, my) = app.mouse();
     let p = &*app.palette;
-    let numbers = app.markdown_line_numbers_on() && app.markdown_live();
+    let numbers = app.hits.markdown_numbers > 0.0;
     let x = drag::fold_center(laid.left, numbers, laid.pad);
     let view = scroll - laid.pad;
     for i in laid.blocks_in(view, view + area.h) {
@@ -149,7 +219,7 @@ fn selected_rows(
     }
 }
 
-/// 光标或选区占据的范围，决定哪些行号显示为当前行（见 [`draw_source_numbers`]）。
+/// 光标或选区占据的范围，决定哪些行号显示为当前行（见 [`draw_source_gutter`]）。
 enum Lit {
     /// 显示行的上下范围（相对内容顶部，与 `laid::source_lines` 的基线同一量法）。
     Rows(f32, f32),

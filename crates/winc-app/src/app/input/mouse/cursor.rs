@@ -261,7 +261,8 @@ impl App {
                     | crate::app::git::log::LogTarget::RefsMore(_)
                     | crate::app::git::log::LogTarget::CopyRef(_)
                     | crate::app::git::log::LogTarget::ToggleBranches
-            ) | Hover::TerminalBlock(_)
+            ) | Hover::ChangeMark(_)
+                | Hover::TerminalBlock(_)
                 | Hover::Diff(crate::app::DiffTarget::Sticky(..))
                 | Hover::MarkdownLink(_)
                 | Hover::MarkdownInsert(..)

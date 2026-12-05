@@ -22,7 +22,7 @@ use winc_core::{Change, EditKind, Lines, Transaction};
 use winc_editor::diff_view::inline_marks;
 use winc_editor::encoding::decode_known;
 use winc_editor::format::Cancel;
-use winc_editor::{Document, DocumentId, LARGE_FILE, looks_binary};
+use winc_editor::{Document, DocumentId, LARGE_FILE, PreviewKind, PreviewMode, looks_binary};
 use winc_i18n::t;
 
 use crate::layout::{GIT_LANE, Ruler};
@@ -136,6 +136,8 @@ pub(crate) struct ChangePopup {
     /// 卡片位于这些行下方，空间不足时位于上方，不遮挡这些行。点击标记打开时为被点击的行，
     /// 改动很长时卡片也不超出屏幕；删除处为删除位置的分界。
     pub anchor: (usize, usize),
+    /// 卡片锚定于 Markdown 预览中的改动标记。
+    pub markdown: bool,
 }
 
 /// 卡片中绘制的原内容。
@@ -330,10 +332,12 @@ impl App {
     /// 读取，返回 [`BaseState::Pending`]。
     fn line_change_base(&mut self, index: usize) -> BaseState {
         let doc = &self.editor.documents[index];
+        let markdown = doc.preview_kind() == Some(PreviewKind::Markdown)
+            && doc.preview_mode() == PreviewMode::Preview;
         let Some(path) = doc
             .path
             .clone()
-            .filter(|_| doc.shows_text() && !doc.is_large())
+            .filter(|_| (doc.shows_text() || markdown) && !doc.is_large())
         else {
             return BaseState::None;
         };
@@ -608,7 +612,22 @@ impl App {
 
     /// 返回窗口坐标 `(x, y)`（逻辑像素）处改动标记所属的改动下标。
     pub(in crate::app) fn change_mark_at(&self, x: f32, y: f32) -> Option<usize> {
-        self.change_mark_hit(x, y).map(|(hunk, _)| hunk)
+        self.markdown_change_at(x, y)
+            .map(|&(_, index, _)| index)
+            .or_else(|| self.change_mark_hit(x, y).map(|(hunk, _)| hunk))
+    }
+
+    fn markdown_change_at(&self, x: f32, y: f32) -> Option<&(Rect, usize, LineHunk)> {
+        let doc = self.editor.active()?;
+        let md = &self.preview.markdown;
+        let area = crate::app::preview::markdown::shown_area(self)?;
+        if self.merge_panes_placed() || md.doc != Some(doc.id) || !area.contains(x, y) {
+            return None;
+        }
+        self.hits
+            .markdown_changes
+            .iter()
+            .find(|(rect, _, _)| rect.contains(x, y))
     }
 
     /// 返回窗口坐标 `(x, y)`（逻辑像素）处的改动标记：（改动下标，所在行号）。
@@ -736,6 +755,26 @@ impl App {
     ///
     /// 未点中标记时返回 `false`。
     pub(in crate::app) fn click_change_mark(&mut self, x: f32, y: f32) -> bool {
+        if let Some((_, _, change)) = self.markdown_change_at(x, y).cloned() {
+            self.fresh_line_changes();
+            if let Some(doc) = self.editor.active()
+                && let Some(hunk) = self
+                    .git
+                    .changes
+                    .hunks(doc.id)
+                    .iter()
+                    .position(|h| *h == change)
+            {
+                self.git.changes.popup = Some(ChangePopup {
+                    doc: doc.id,
+                    hunk,
+                    anchor: (change.new.start, change.new.end),
+                    markdown: true,
+                });
+            }
+            self.request_redraw();
+            return true;
+        }
         if self.change_mark_hit(x, y).is_none() {
             return false;
         }
@@ -758,6 +797,7 @@ impl App {
             doc: id,
             hunk,
             anchor,
+            markdown: false,
         });
         self.request_redraw();
         true
@@ -775,17 +815,23 @@ impl App {
         let Some(h) = self.git.changes.hunks(id).get(hunk).cloned() else {
             return;
         };
-        self.reveal_line(h.new.start);
-        let anchor = if h.new.is_empty() {
-            (h.new.start, h.new.start)
+        let markdown = self
+            .git
+            .changes
+            .popup
+            .is_some_and(|p| p.doc == id && p.markdown);
+        let anchor = if markdown {
+            self.reveal_markdown_change(h.new.start, doc.text().line_count());
+            (h.new.start, h.new.end)
         } else {
+            self.reveal_line(h.new.start);
             let visible = self.visible_lines() as f64;
             let doc = self
                 .editor
                 .active()
                 .expect("开头确认过有当前文档，滚动不会关掉它");
-            let last = doc.row_of(h.new.end - 1) as f64;
-            if last + 1.0 <= doc.scroll_line + visible {
+            let last = doc.row_of(h.new.end.saturating_sub(1)) as f64;
+            if h.new.is_empty() || last + 1.0 <= doc.scroll_line + visible {
                 (h.new.start, h.new.end)
             } else {
                 (h.new.start, h.new.start + 1)
@@ -795,6 +841,7 @@ impl App {
             doc: id,
             hunk,
             anchor,
+            markdown,
         });
         self.request_redraw();
     }
@@ -906,6 +953,19 @@ impl App {
             }
         }
         self.clamp_scroll();
+    }
+
+    /// 滚动 Markdown 预览使改动可见，同时沿用分栏预览的滚动同步。
+    fn reveal_markdown_change(&mut self, line: usize, total: usize) {
+        let md = &self.preview.markdown;
+        let Some(laid) = &md.layout else {
+            return;
+        };
+        let y = laid.y_of_line(line as f32, total);
+        let margin = self.fonts.line_height * 3.0;
+        if y < md.scroll() + margin || y > md.scroll() + md.area.h - margin {
+            self.scroll_markdown_to(y - margin);
+        }
     }
 }
 

@@ -12,6 +12,7 @@ use std::fmt::Write as _;
 use winc_core::{Lines, text};
 use winc_i18n::t;
 
+use crate::app::preview::markdown::{laid, shown_area};
 use crate::app::{ChangeTarget, fold_column};
 use crate::icons::Direction;
 use crate::view::editor::{LineStyle, draw_glyph_run, line_change_color};
@@ -49,10 +50,6 @@ pub(in crate::view) fn draw_change_popup(app: &mut App, frame: &mut Frame<'_>) {
     let removed = p.diff_deleted;
     let lh = app.fonts.line_height;
     let cell = app.metrics.cell;
-    let (text_rect, gutter) = (app.layout.text, app.layout.gutter);
-    // 卡片中的行号和文字分别与编辑区的行号和文字对齐。
-    let code_x = text_rect.x + app.text_pad();
-    let number_right = app.line_numbers_shown().then(|| fold_column(gutter).x);
     let shown = preview.lines.len();
     let more = preview.more;
 
@@ -88,43 +85,69 @@ pub(in crate::view) fn draw_change_popup(app: &mut App, frame: &mut Frame<'_>) {
     let body_rows = shown + usize::from(more > 0);
     let header_rows = (HEADER / lh).ceil() as usize;
     let rows = header_rows + body_rows;
-    let strip_left = gutter.x + app.blame_width();
+    let (top, left, right, number_right, code_x) = if popup.markdown {
+        let (Some(area), Some(layout)) = (shown_area(app), app.preview.markdown.layout.as_ref())
+        else {
+            return;
+        };
+        let right = if area == app.layout.editor && app.layout.minimap.w > 0.0 {
+            app.layout.minimap.x
+        } else {
+            area.right()
+        };
+        let height = rows as f32 * lh;
+        let (from, to) = app
+            .hits
+            .markdown_changes
+            .iter()
+            .find(|(rect, index, change)| {
+                let (x, y) = center(*rect);
+                area.contains(x, y) && *index == popup.hunk && *change == hunk
+            })
+            .map_or_else(
+                || {
+                    let points = layout.sync_points(doc.text().line_count());
+                    let origin = area.y - drawn_scroll(app.preview.markdown.scroll());
+                    let y = |line| origin + laid::interpolate(&points, line as f32, false);
+                    (y(popup.anchor.0), y(popup.anchor.1))
+                },
+                |(rect, _, _)| {
+                    if hunk.new.is_empty() {
+                        let y = rect.y + rect.h / 2.0;
+                        (y, y)
+                    } else {
+                        (rect.y, rect.bottom())
+                    }
+                },
+            );
+        let top = if to + height <= area.bottom() {
+            to
+        } else {
+            from - height
+        };
+        let top = top.clamp(area.y, (area.bottom() - height).max(area.y));
+        let number_right = app
+            .markdown_line_numbers_on()
+            .then(|| area.x + 24.0 + hunk.old.end.to_string().len() as f32 * cell);
+        let code_x = number_right.unwrap_or(area.x + 14.0) + 12.0;
+        (top, area.x, right, number_right, code_x)
+    } else {
+        let (text, gutter) = (app.layout.text, app.layout.gutter);
+        (
+            source_popup_top(app, doc, popup.anchor, rows),
+            gutter.x + app.blame_width(),
+            text.right(),
+            app.line_numbers_shown().then(|| fold_column(gutter).x),
+            text.x + app.text_pad(),
+        )
+    };
     // 隐藏行号时从标记栏左边缘开始，在文字之前居中绘制减号。
     let (x, sign_x, sign_w) = if number_right.is_some() {
-        (strip_left + 2.0, strip_left + 10.0, 6.0)
+        (left + 2.0, left + 10.0, 6.0)
     } else {
-        (strip_left, (strip_left + code_x) / 2.0, 4.0)
+        (left, (left + code_x) / 2.0, 4.0)
     };
-    let w = (text_rect.right() - 16.0 - x).max(0.0);
-
-    // 位置（以显示行计）：优先位于改动各行的下方，空间不足时位于上方；两侧都放不下时限制在
-    // 可见范围内。
-    let line_count = doc.text().line_count();
-    let (from, to) = (
-        popup.anchor.0.min(line_count - 1),
-        popup.anchor.1.min(line_count),
-    );
-    let top_row = doc.row_of(from) as f64;
-    let bottom_row = if to > from {
-        (doc.row_of(to - 1) + doc.rows_of(to - 1)) as f64
-    } else if popup.anchor.0 >= line_count {
-        // 删除位于文件末尾：分界在最后一行的下沿。
-        (doc.row_of(from) + doc.rows_of(from)) as f64
-    } else {
-        top_row
-    };
-    let scroll = drawn_scroll_line(doc.scroll_line, lh);
-    let first = scroll.ceil();
-    let last = (scroll + f64::from(text_rect.h / lh)).floor();
-    let span = rows as f64;
-    let start = if bottom_row + span <= last {
-        bottom_row
-    } else if top_row - span >= first {
-        top_row - span
-    } else {
-        bottom_row.min(last - span).max(first)
-    };
-    let top = text_rect.y + (start - scroll) as f32 * lh;
+    let w = (right - 16.0 - x).max(0.0);
     let card = Rect::new(x, top + 1.0, w, rows as f32 * lh - 2.0);
     draw_card(frame, p, card, RADIUS_POPUP, p.popup_bg);
 
@@ -258,4 +281,37 @@ pub(in crate::view) fn draw_change_popup(app: &mut App, frame: &mut Frame<'_>) {
 
     app.hits.changes = hits;
     app.hits.changes_card = Some(card);
+}
+
+/// 源码卡片按整行对齐。优先位于改动下方，其次上方，空间不足时贴着可见范围。
+fn source_popup_top(
+    app: &App,
+    doc: &winc_editor::Document,
+    anchor: (usize, usize),
+    rows: usize,
+) -> f32 {
+    let lh = app.fonts.line_height;
+    let text = app.layout.text;
+    let line_count = doc.text().line_count();
+    let (from, to) = (anchor.0.min(line_count - 1), anchor.1.min(line_count));
+    let top = doc.row_of(from) as f64;
+    let bottom = if to > from {
+        (doc.row_of(to - 1) + doc.rows_of(to - 1)) as f64
+    } else if anchor.0 >= line_count {
+        (doc.row_of(from) + doc.rows_of(from)) as f64
+    } else {
+        top
+    };
+    let scroll = drawn_scroll_line(doc.scroll_line, lh);
+    let first = scroll.ceil();
+    let last = (scroll + f64::from(text.h / lh)).floor();
+    let span = rows as f64;
+    let start = if bottom + span <= last {
+        bottom
+    } else if top - span >= first {
+        top - span
+    } else {
+        bottom.min(last - span).max(first)
+    };
+    text.y + (start - scroll) as f32 * lh
 }

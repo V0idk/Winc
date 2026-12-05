@@ -214,6 +214,8 @@ pub struct Hits {
     pub(crate) markdown_toc_blocks: Vec<usize>,
     /// 上一帧 Markdown 预览左侧行号栏（含与正文的间距）的宽度，拖动把手据此定位。
     pub(crate) markdown_numbers: f32,
+    /// Markdown 行号栏的可见改动标记：点击范围、改动下标和绘制时使用的原文范围。
+    pub(crate) markdown_changes: Vec<(Rect, usize, winc_core::diff::LineHunk)>,
     /// PDF 预览缩略图栏中各页的位置，以及点击后正文滚动到的位置（逻辑像素）。
     pub(crate) pdf_thumbs: Vec<(Rect, f32)>,
     /// 图片标签右下角播放与暂停按钮的位置。
@@ -298,6 +300,7 @@ impl Hits {
             markdown_toc_tops,
             markdown_toc_blocks,
             markdown_numbers,
+            markdown_changes,
             suggest_card,
             search_preview,
             suggest,
@@ -325,6 +328,7 @@ impl Hits {
             *name_hint = None;
         }
         *markdown_numbers = 0.0;
+        markdown_changes.clear();
         start.clear();
         *suggest_card = None;
         *search_preview = None;

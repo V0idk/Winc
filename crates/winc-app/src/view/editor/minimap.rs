@@ -163,7 +163,7 @@ const BITMAP_BYTES: usize = 4 << 20;
 /// # Panics
 ///
 /// `index` 超出 `documents` 的范围时 panic。
-pub(super) fn draw_minimap(app: &mut App, frame: &mut Frame<'_>, index: usize) {
+pub(in crate::view) fn draw_minimap(app: &mut App, frame: &mut Frame<'_>, index: usize) {
     let area = app.layout.minimap;
     if area.w <= 0.0 || area.h <= 0.0 {
         return;
@@ -172,9 +172,16 @@ pub(super) fn draw_minimap(app: &mut App, frame: &mut Frame<'_>, index: usize) {
     let (first, slider, active) = app.minimap_view();
     let row_height = app.layout.minimap_row_height;
     let shown = app.layout.minimap_visible_rows();
+    let show_changes = !app.merge_panes_placed();
     let doc = &mut app.editor.documents[index];
     let tab_width = doc.tab_width(app.editor.tab_width).max(1);
-    let segments = doc.folds().segments(first, shown, doc.text().line_count());
+    let total = doc.text().line_count();
+    let raw = !doc.shows_text();
+    let segments = if raw {
+        std::iter::once(first..(first + shown).min(total)).collect()
+    } else {
+        doc.folds().segments(first, shown, total)
+    };
     let delimiter = doc.delimiter();
     if delimiter.is_none()
         && let (Some(start), Some(end)) = (segments.first(), segments.last())
@@ -187,7 +194,12 @@ pub(super) fn draw_minimap(app: &mut App, frame: &mut Frame<'_>, index: usize) {
     frame.rect_clipped(slider, SLIDER_RADIUS, color, area);
 
     // 光标所在行的底色绘制在代码下方，标出光标的位置。
-    let caret = doc.row_of(doc.text().line_of(doc.selection.head));
+    let caret_line = doc.text().line_of(doc.selection.head);
+    let caret = if raw {
+        caret_line
+    } else {
+        doc.row_of(caret_line)
+    };
     // 行号先相减再转为 `f32`：超过 2²⁴ 的行号 `f32` 无法逐一表示。
     let row_y = |row: usize| area.y + (row as f64 - first as f64) as f32 * row_height;
     let caret = Rect::new(area.x, row_y(caret), area.w, row_height);
@@ -253,12 +265,12 @@ pub(super) fn draw_minimap(app: &mut App, frame: &mut Frame<'_>, index: usize) {
             tab_width,
             language: language.id,
             delimiter,
-            wrap: doc.wrap_width(),
+            wrap: if raw { None } else { doc.wrap_width() },
             geometry,
         },
     );
     // 后台断行完成前各行的分段还会改变：这期间的行只绘制，不缓存。
-    let keep = !doc.wrap_pending();
+    let keep = raw || !doc.wrap_pending();
     let row_bytes = geometry.width * geometry.height * 4;
     let max_rows = (BITMAP_BYTES / row_bytes).min(ROWS_MAX).max(shown);
     let (parts, token_bytes) = rows.rows.values().fold((0, 0), |(parts, bytes), row| {
@@ -299,7 +311,7 @@ pub(super) fn draw_minimap(app: &mut App, frame: &mut Frame<'_>, index: usize) {
 
     for range in &segments {
         for line in range.clone() {
-            let top = doc.row_of(line);
+            let top = if raw { line } else { doc.row_of(line) };
             if row_y(top) >= area.bottom() {
                 break;
             }
@@ -347,7 +359,7 @@ pub(super) fn draw_minimap(app: &mut App, frame: &mut Frame<'_>, index: usize) {
                 clipped = read_chars(doc, &mut chars);
             }
             let long = chars.len() > MAX_LINE_CHARS || clipped;
-            let wrapped = doc.rows_of(line) > 1;
+            let wrapped = !raw && doc.rows_of(line) > 1;
             // 不断开的长行只需着色缩略图显示的列。
             chars.truncate(if long && !wrapped {
                 columns
@@ -380,7 +392,11 @@ pub(super) fn draw_minimap(app: &mut App, frame: &mut Frame<'_>, index: usize) {
                 }
                 None => (
                     &chars[..],
-                    fit_breaks(doc.line_breaks(line), chars.len()),
+                    if raw {
+                        Default::default()
+                    } else {
+                        fit_breaks(doc.line_breaks(line), chars.len())
+                    },
                     0,
                 ),
             };
@@ -447,9 +463,13 @@ pub(super) fn draw_minimap(app: &mut App, frame: &mut Frame<'_>, index: usize) {
             area,
         );
     }
-    if !app.merge_panes_placed() {
+    if show_changes {
         for hunk in app.git.changes.hunks(doc.id) {
-            let range = ruler_rows(doc, hunk);
+            let range = if raw {
+                hunk.new.clone()
+            } else {
+                ruler_rows(doc, hunk)
+            };
             let y = row_y(range.start);
             let (y, height) = if range.is_empty() {
                 (y - row_height / 2.0, row_height.max(2.0))
