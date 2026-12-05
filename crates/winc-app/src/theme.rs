@@ -481,8 +481,8 @@ impl Palette {
             git_conflict: t.git[3],
             diff_modified: shade(t.git[0], t.card, dark),
             diff_added: shade(t.git[1], t.card, dark),
-            // 删除用中性灰，不随主题的 Git 状态色变红：红色留给合并冲突。行号栏标记直接用这种灰：
-            // 灰色没有色相，像彩色标记那样叠淡以后几乎看不出来。
+            // 差异视图的删除标记直接用中性灰，叠淡后很难辨认。编辑区的 Git 删除标记使用主题的
+            // Git 状态色。
             diff_deleted: {
                 let gray = if dark { DELETED_DARK } else { DELETED_LIGHT };
                 DiffShade {
