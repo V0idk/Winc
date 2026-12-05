@@ -5,15 +5,22 @@ use winc_config::RenderWhitespace;
 use super::*;
 use crate::view::shaped::{self, SHAPED_RUN};
 
+/// 加亮的删除三角的半高，同时也是它的宽度（逻辑像素）。
+pub(in crate::view) const DELETED_MARK_MAX_HALF: f32 = 6.0;
+
 /// 标出删除位置：在 `(x, y)` 所在的行间分界上绘制一个朝右的小三角，`lit` 为真时尺寸大一号。
-pub(super) fn draw_deleted_mark(
+pub(in crate::view) fn draw_deleted_mark(
     frame: &mut Frame<'_>,
     (x, y): (f32, f32),
     color: Color,
     lit: bool,
     clip: Rect,
 ) {
-    let half = if lit { 6.0 } else { 5.0 };
+    let half = if lit {
+        DELETED_MARK_MAX_HALF
+    } else {
+        DELETED_MARK_MAX_HALF - 1.0
+    };
     for i in 0..half as usize {
         let h = (half - i as f32) * 2.0;
         let column = Rect::new(x + i as f32, y - h / 2.0, 1.0, h);
