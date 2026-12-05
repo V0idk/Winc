@@ -37,7 +37,7 @@ impl Screen<'_> {
     /// Git 改动：新增、修改的行在行号右边一道细色条（自动换行时遮住这一行的所有段），删掉的
     /// 地方在两行之间绘制一个朝右的小三角。
     ///
-    /// 颜色取差异视图的柔和色；卡片打开着的那一处、鼠标指着的那一处绘制宽一些。
+    /// 卡片打开着的那一处、鼠标指着的那一处绘制宽一些。
     pub(super) fn draw_change_marks(&self, frame: &mut Frame<'_>, row: &Row<'_>) {
         let (app, p, gutter, lh) = (self.app, &*self.app.palette, self.gutter, self.lh);
         let (line, y, hunks) = (row.line, row.y, self.hunks);
@@ -60,11 +60,11 @@ impl Screen<'_> {
             .skip(skip)
             .take_while(|(_, h)| h.new.start <= line)
         {
-            let shade = diff::hunk_shade(p, h);
+            let color = line_change_color(p, h);
             let lit = app.pointer.hover == Hover::ChangeMark(i) || self.open == Some(i);
             if h.new.is_empty() {
                 if h.new.start == line {
-                    draw_deleted_mark(frame, (mark_x, y), shade.mark, lit, clip);
+                    draw_deleted_mark(frame, (mark_x, y), color, lit, clip);
                 }
             } else if h.new.contains(&line) {
                 let height = lh * row.breaks.rows() as f32;
@@ -73,7 +73,7 @@ impl Screen<'_> {
                 let bottom = if line + 1 == h.new.end { 1.0 } else { 0.0 };
                 let w = if lit { MARK_W + 1.0 } else { MARK_W };
                 let bar = Rect::new(mark_x, y + top, w, height - top - bottom);
-                frame.rect_clipped(bar, 0.0, shade.mark, clip);
+                frame.rect_clipped(bar, 0.0, color, clip);
             }
         }
         // 删掉的是文件末尾的几行：三角绘制在最后一行的底下。
@@ -83,7 +83,7 @@ impl Screen<'_> {
             && h.new.start > line
         {
             let lit = app.pointer.hover == Hover::ChangeMark(i) || self.open == Some(i);
-            let mark = diff::hunk_shade(p, h).mark;
+            let mark = line_change_color(p, h);
             draw_deleted_mark(frame, (mark_x, y + lh), mark, lit, clip);
         }
     }
