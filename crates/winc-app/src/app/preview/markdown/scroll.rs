@@ -1,6 +1,7 @@
 //! Markdown 预览的滚动：滚轮、目录与锚点的跳转、表格的横向滚动，以及与源代码一侧的同步。
 
 use super::*;
+use crate::app::{Drag, Hover};
 use crate::layout::drawn_scroll_line;
 use winc_editor::Document;
 
@@ -9,6 +10,8 @@ use winc_editor::Document;
 pub struct TocList {
     /// 上一帧卡片的矩形；列表收起时为空。
     pub card: cpui_render::Rect,
+    /// 允许横向拖动时的最大宽度（逻辑像素）。
+    pub resize_max: Option<f32>,
     /// 上一帧各行所占的矩形，即滚动条的轨道。
     pub track: cpui_render::Rect,
     /// 列出的第一行、行数和标题的总数。
@@ -159,6 +162,23 @@ impl App {
         Some(&self.preview.markdown.find_marks.as_ref()?.rows)
     }
 
+    /// 标题列表的首选宽度。拖动期间使用临时宽度，松手后由运行状态记住。
+    pub(crate) fn markdown_toc_width(&self) -> Option<f32> {
+        match self.pointer.drag {
+            Drag::MarkdownTocResize {
+                current: Some(width),
+                ..
+            } => Some(width),
+            _ => self.state.markdown_toc_width,
+        }
+    }
+
+    /// 标题列表的拖动边缘是否正被悬停或拖动。
+    pub(crate) fn markdown_toc_resize_active(&self) -> bool {
+        self.pointer.hover == Hover::MarkdownToc(TocTarget::Resize)
+            || matches!(self.pointer.drag, Drag::MarkdownTocResize { .. })
+    }
+
     /// 拖动标题列表的滚动条：鼠标的纵坐标为 `y`，按下处距滑块上边 `grab`（逻辑像素）。
     pub(crate) fn drag_toc_scrollbar(&mut self, y: f32, grab: f32) {
         let list = &mut self.preview.markdown.toc_list;
@@ -232,11 +252,19 @@ impl App {
         self.scroll_markdown_to(y);
     }
 
-    /// 处理标题指示条中第 `i` 个标题的点击：预览滚动到该标题。
+    /// 处理标题列表的点击：滚到所选标题、切换图钉或开始拖动宽度。
     ///
     /// 滚动后将其记为当前所在的一节（见 `MarkdownPreview::toc_picked`），并在正文中为其添加
     /// 逐渐淡出的底色，标示跳转的目标。
     pub(in crate::app) fn press_toc(&mut self, target: TocTarget) {
+        if target == TocTarget::Resize {
+            self.pointer.drag = Drag::MarkdownTocResize {
+                start: self.mouse().0,
+                width: self.preview.markdown.toc_list.card.w,
+                current: None,
+            };
+            return;
+        }
         if target == TocTarget::Pin {
             self.update_state(move |state| state.markdown_toc_pinned = !state.markdown_toc_pinned);
             let pinned = self.state.markdown_toc_pinned;

@@ -179,6 +179,8 @@ pub struct State {
     /// Markdown 预览与实时编辑的代码块是否关闭自动换行、改为横向滚动；默认开启自动换行。
     /// 所有窗口共用，下次启动沿用。
     pub markdown_code_nowrap: bool,
+    /// 钉住的 Markdown 标题列表的宽度（逻辑像素）；未拖动过时按标题长度自动确定。
+    pub markdown_toc_width: Option<f32>,
     /// 用户最近选择的语言（语言的标识），最近的在前，至多 [`State::RECENT_LANGUAGES`] 种。
     pub recent_languages: Vec<String>,
     /// 侧栏宽度（逻辑像素）；`None` 表示没有调整过。所有视图、窗口和仓库共用，下次启动沿用。
@@ -638,6 +640,11 @@ impl State {
             root.get("markdownTocPinned").and_then(Json::as_bool) == Some(true);
         state.markdown_code_nowrap =
             root.get("markdownCodeNowrap").and_then(Json::as_bool) == Some(true);
+        state.markdown_toc_width = root
+            .get("markdownTocWidth")
+            .and_then(Json::as_number)
+            .map(|width| width as f32)
+            .filter(|&width| width.is_finite() && width > 0.0);
         state.vim_keys_noticed = root.get("vimKeysNoticed").and_then(Json::as_bool) == Some(true);
         state.recent_languages = (root.get("recentLanguages").and_then(Json::as_array))
             .unwrap_or_default()
@@ -881,6 +888,9 @@ impl State {
         }
         if self.markdown_code_nowrap {
             fields.push(("markdownCodeNowrap", Json::Bool(true)));
+        }
+        if let Some(width) = self.markdown_toc_width {
+            fields.push(("markdownTocWidth", Json::Number(f64::from(width))));
         }
         if self.vim_keys_noticed {
             fields.push(("vimKeysNoticed", Json::Bool(true)));

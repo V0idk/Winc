@@ -41,8 +41,17 @@ fn toc_dash(p: &Palette, i: usize, current: Option<usize>) -> (Color, f32) {
 /// 鼠标停留满 `TOC_HOVER_DELAY` 后标题列表在指示条处展开，点击一项滚动到该标题；
 /// 图钉使列表在正文左侧保持展开，放不下时仍显示为指示条（见 [`draw`]）。标题少于两个时不绘制。
 /// 可点击的区域写入 `app.hits.markdown_toc`。
-pub(super) fn draw_toc(app: &mut App, frame: &mut Frame<'_>, area: Rect, body: Rect, pad: f32) {
+pub(super) fn draw_toc(
+    app: &mut App,
+    frame: &mut Frame<'_>,
+    area: Rect,
+    body: Rect,
+    pad: f32,
+    pin_width: Option<f32>,
+    pin_limit: f32,
+) {
     app.preview.markdown.toc_current = None;
+    app.preview.markdown.toc_list.resize_max = None;
     if !shows_outline(app) {
         return;
     }
@@ -58,7 +67,7 @@ pub(super) fn draw_toc(app: &mut App, frame: &mut Frame<'_>, area: Rect, body: R
     ) else {
         return;
     };
-    // 可编辑的预览在正文左侧显示原文行号，指示条位于行号左侧。
+    // 指示条位于原文行号左侧。
     let numbers = app.hits.markdown_numbers;
     if laid.left - numbers - area.x < TOC_ROOM {
         return;
@@ -162,13 +171,17 @@ pub(super) fn draw_toc(app: &mut App, frame: &mut Frame<'_>, area: Rect, body: R
     });
     let natural = widest
         .map(|w| (w + inner + TOC_DASH + 10.0 + 8.0 + TOC_PAD).clamp(TOC_WIDTHS.0, TOC_WIDTHS.1));
-    // 钉住的列表靠着正文放在左侧留白里，右边与正文之间留 8，留白不够时变窄（标题省略）；窄于
-    // [`TOC_PINNED_MIN`] 时收成指示条，不遮住正文。鼠标停留展开时卡片在指示条处展开、遮住指示条，
-    // 不超出预览的左边。可编辑的预览在正文左侧写原文行号：钉住的列表放在行号左边，不遮住行号。
-    let edge = left - numbers - 8.0;
-    let room = (edge - (area.x + 4.0)).max(0.0);
+    // 钉住的列表固定左边缘，右侧留出拖动区域和行号的位置。鼠标停留展开的卡片仍盖在指示条上。
+    let docked_x = area.x + TOC_PINNED_LEFT;
+    let gutter = if drag::shows_handles(app) {
+        drag::gutter(numbers)
+    } else {
+        numbers
+    };
+    let dock_edge = |left: f32| left - gutter - TOC_PINNED_GAP;
+    let room = (dock_edge(left) - docked_x).max(0.0);
     // 正文过渡期间按过渡结束后的位置判断能否容纳列表；取消钉住时按过渡开始前的位置。
-    let fits_at = |left: f32| left - numbers - 8.0 - (area.x + 4.0) >= TOC_PINNED_MIN;
+    let fits_at = |left: f32| dock_edge(left) - docked_x >= TOC_PINNED_MIN;
     let fits = fits_at(app.preview.markdown.toc_left);
     let fitted = app.preview.markdown.toc_slide.is_some_and(fits_at);
     let stays = pinned && fits;
@@ -182,12 +195,18 @@ pub(super) fn draw_toc(app: &mut App, frame: &mut Frame<'_>, area: Rect, body: R
         _ => f32::from(u8::from(stays)),
     };
     let hover_x = (x0 - inner).max(area.x + 4.0);
-    let x = hover_x + (edge - natural.unwrap_or(0.0).min(room) - hover_x) * pinning;
+    let x = hover_x + (docked_x - hover_x) * pinning;
     let dash_x = (x0 - hover_x) + (inner - (x0 - hover_x)) * pinning;
     let text_x = dash_x + TOC_DASH + 10.0;
     let card_w = natural.map(|w| {
         let floating = w.min(area.right() - 16.0 - hover_x);
-        floating + (w.min(room) - floating) * pinning
+        let docked = pin_width.unwrap_or(w).min(room);
+        let docked = if pin_limit >= TOC_PINNED_MIN {
+            docked.min(pin_limit)
+        } else {
+            docked
+        };
+        floating + (docked - floating) * pinning
     });
     // 列表展开着时，指示条的各条由列表里的横线接替（从原位滑到各行），这里不再画。
     let open = hovered || stays || closing.is_some();
@@ -352,6 +371,16 @@ pub(super) fn draw_toc(app: &mut App, frame: &mut Frame<'_>, area: Rect, body: R
         // 卡片的内边距也算在内：鼠标经过行与行之外的地方时列表不收起。
         if live {
             hits.push((card, TocTarget::Bars));
+        }
+        if stays && pinning == 1.0 && pin_limit > TOC_PINNED_MIN {
+            app.preview.markdown.toc_list.resize_max = Some(pin_limit);
+            // 分隔线及命中范围在卡片外侧，留出纵向滚动条和图钉。
+            let grip = Rect::new(card.right() + 1.0, card.y, TOC_PINNED_GAP - 2.0, card.h);
+            let active = app.markdown_toc_resize_active();
+            let color = if active { p.accent } else { p.border };
+            let x = (grip.x + grip.w / 2.0).round();
+            frame.rect_clipped(Rect::new(x, grip.y, 1.0, grip.h), 0.0, color, area);
+            hits.push((grip, TocTarget::Resize));
         }
     }
     hits.push((bars, TocTarget::Bars));

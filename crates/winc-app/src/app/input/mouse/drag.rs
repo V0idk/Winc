@@ -3,6 +3,7 @@
 use super::*;
 
 use crate::app::PICKER_ROW;
+use crate::app::preview::markdown::TOC_PINNED_MIN;
 use crate::app::scroll::{ScrollTarget, set_scroll_line};
 
 impl App {
@@ -605,6 +606,18 @@ impl App {
             Drag::Hex => self.drag_hex(x, y),
             Drag::MarkdownText => self.drag_markdown(x, y),
             Drag::MarkdownBlock => self.drag_markdown_block(x, y),
+            Drag::MarkdownTocResize { start, width, .. } => {
+                if let Some(max) = self.preview.markdown.toc_list.resize_max {
+                    let next = (width + (x - start)).round().clamp(TOC_PINNED_MIN, max);
+                    let current = ((next - width).abs() >= 0.5).then_some(next);
+                    self.pointer.drag = Drag::MarkdownTocResize {
+                        start,
+                        width,
+                        current,
+                    };
+                    self.request_redraw();
+                }
+            }
             Drag::ImageResize => self.drag_image_resize(x),
             Drag::TableCells => self.drag_table(x, y),
             Drag::Field => {

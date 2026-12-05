@@ -12,7 +12,7 @@ use crate::app::Hover;
 use crate::app::animation::CaretTarget;
 use crate::app::preview::markdown::drag;
 use crate::app::preview::markdown::resize::ImageAt;
-use crate::app::preview::markdown::{ImageSlot, TableBar};
+use crate::app::preview::markdown::{ImageSlot, TOC_PINNED_MIN, TableBar};
 use crate::app::{App, Focus, ScrollArea};
 use crate::icons;
 use crate::theme::{PROSE_FONT, Palette};
@@ -165,8 +165,19 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
     let numbers = number_room(app, frame, source_numbers);
     let narrowed = |to: f32| (area.right() - pad - to).floor();
     let outline = shows_outline(app) && has_outline(&parsed);
+    let handles = drag::shows_handles(app);
+    let gutter = if handles {
+        drag::gutter(numbers)
+    } else {
+        numbers
+    };
+    let pin_limit = narrowed(area.x + TOC_PINNED_EDGE + gutter) - TOC_PINNED_BODY;
+    let pin_width = app
+        .markdown_toc_width()
+        .filter(|_| pin_limit >= TOC_PINNED_MIN)
+        .map(|width| width.clamp(TOC_PINNED_MIN, pin_limit));
     let bars = area.x + TOC_ROOM + numbers;
-    let pushed = area.x + TOC_PINNED_EDGE + TOC_PINNED_COLUMN + numbers;
+    let pushed = area.x + TOC_PINNED_EDGE + pin_width.unwrap_or(TOC_PINNED_COLUMN) + gutter;
     let pinned = outline && app.state.markdown_toc_pinned && narrowed(pushed) >= TOC_PINNED_BODY;
     let (mut left, mut width) = match (outline, pinned) {
         (true, true) if left < pushed => (pushed, width.min(narrowed(pushed))),
@@ -178,10 +189,9 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
         _ => (left, width),
     };
     // 可以拖动块时，正文左侧依次预留把手、折叠箭头和行号栏的位置；仅当居中后的左侧留白不足时右移。
-    let handles = drag::shows_handles(app);
     if handles {
         let floor = match (outline, pinned) {
-            (true, true) => area.x + TOC_PINNED_EDGE + TOC_PINNED_COLUMN,
+            (true, true) => pushed - gutter,
             (true, false) => area.x + TOC_ROOM,
             (false, _) => area.x + pad,
         };
@@ -1003,7 +1013,7 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
     // 拖动把手和浮动卡片画在选区工具栏和展开的标题列表之下。
     drag_view::draw(app, frame, area);
     toolbar::draw_selection_toolbar(app, frame, area);
-    draw_toc(app, frame, area, body, pad);
+    draw_toc(app, frame, area, body, pad, pin_width, pin_limit);
 
     if let Some(index) = minimap {
         crate::view::editor::draw_minimap(app, frame, index);
@@ -1078,18 +1088,16 @@ const TOC_PAD: f32 = 4.0;
 const TOC_INDENT: f32 = 12.0;
 /// 标题列表右上角图钉按钮的宽度（逻辑像素）：与一行同高的方块，第一行的标题让出这一段。
 const TOC_PIN: f32 = TOC_ROW;
-/// 钉住的标题列表最窄的宽度（逻辑像素）：放得下横线、图钉和约六个汉字；左侧留白比它还窄时
-/// 收成指示条。
-const TOC_PINNED_MIN: f32 = 140.0;
-
 /// 展开的标题列表的最小和最大宽度（逻辑像素）；超出最大宽度的标题文字被省略。
 const TOC_WIDTHS: (f32, f32) = (180.0, 320.0);
-/// 正文为钉住的标题列表让出的列宽（逻辑像素），等于列表的最小宽度。取固定值，
-/// 使正文的位置不随标题长短变化；留白更宽时列表可以更宽，至多为 [`TOC_WIDTHS`] 的上限。
+/// 未拖动过时正文为钉住的标题列表让出的列宽（逻辑像素），不随标题长短变化。
 const TOC_PINNED_COLUMN: f32 = TOC_WIDTHS.0;
-/// 钉住的标题列表两侧间距之和（逻辑像素）：左侧距预览区域 4，右侧距正文或行号 8，与
-/// [`draw_toc`] 的布局一致。
-const TOC_PINNED_EDGE: f32 = 12.0;
+/// 钉住的标题列表距预览左边缘的距离（逻辑像素）。
+const TOC_PINNED_LEFT: f32 = 4.0;
+/// 钉住的标题列表与行号或正文之间的宽度（逻辑像素），供拖动边缘使用。
+const TOC_PINNED_GAP: f32 = 8.0;
+/// 钉住的标题列表两侧间距之和（逻辑像素）。
+const TOC_PINNED_EDGE: f32 = TOC_PINNED_LEFT + TOC_PINNED_GAP;
 /// 让出一列后正文的最小宽度（逻辑像素），等于区域宽 600 逻辑像素、使用窄留白时的正文宽度；
 /// 不足时不让出，列表显示为指示条。
 const TOC_PINNED_BODY: f32 = 600.0 - 2.0 * PAD_NARROW;

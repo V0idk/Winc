@@ -137,6 +137,9 @@ fn inline_bytes(len: usize, cost: std::time::Duration) -> usize {
 /// 一张图片最多保留的已绘制尺寸数（种）；超出时移除最早绘制的尺寸。
 const SIZES: usize = 4;
 
+/// 钉住的标题列表的最小宽度（逻辑像素），能容纳指示线、标题和图钉。
+pub(crate) const TOC_PINNED_MIN: f32 = 140.0;
+
 /// 预览左侧的标题指示条上可以指向的位置。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TocTarget {
@@ -146,6 +149,8 @@ pub enum TocTarget {
     Heading(usize),
     /// 标题列表右上角的图钉：钉住后列表一直展开，再点一次取消。
     Pin,
+    /// 钉住的列表右侧可横向拖动的边缘。
+    Resize,
 }
 
 /// 当前标签的 Markdown 预览。

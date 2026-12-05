@@ -70,6 +70,16 @@ fn an_unreadable_or_damaged_file_is_not_overwritten_with_an_empty_state() {
 }
 
 #[test]
+fn markdown_toc_width_round_trips() {
+    let state = State::parse(r#"{"markdownTocWidth":260}"#);
+    assert_eq!(state.markdown_toc_width, Some(260.0));
+    assert_eq!(
+        State::parse(&state.to_json()).markdown_toc_width,
+        Some(260.0)
+    );
+}
+
+#[test]
 fn editor_placement_is_optional_and_bad_placement_keeps_the_shells() {
     let parse = |placement: &str| {
         let text = format!(

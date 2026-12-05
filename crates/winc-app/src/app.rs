@@ -728,6 +728,12 @@ enum Drag {
     MarkdownText,
     /// 拖动 Markdown 预览中块的把手，调整块在原文中的先后（`App::drag_markdown_block`）。
     MarkdownBlock,
+    /// 拖动钉住的标题列表右边缘：按下的横坐标、起始宽度和拖动期间的宽度（逻辑像素）。
+    MarkdownTocResize {
+        start: f32,
+        width: f32,
+        current: Option<f32>,
+    },
     /// 拖动预览中图片的把手调整大小（`App::drag_image_resize`）。
     ImageResize,
     /// 在表格中拖选单元格（`App::drag_table`）。
