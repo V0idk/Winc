@@ -131,6 +131,7 @@ impl App {
             Drag::Splitter { .. }
                 | Drag::TerminalDivider { .. }
                 | Drag::GitPanelDivider { .. }
+                | Drag::StatsDivider { .. }
                 | Drag::SplitDivider { .. }
                 | Drag::PaneDivider { .. }
                 | Drag::TerminalSplit { .. }

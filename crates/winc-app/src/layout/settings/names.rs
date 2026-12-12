@@ -177,6 +177,7 @@ impl Setting {
             S::TerminalModule => "terminal.enabled",
             S::RemoteModule => "remote.enabled",
             S::LspModule => "lsp.enabled",
+            S::CodeStatsModule => "codeStats.enabled",
             S::RemoteRememberPasswords => "remote.rememberPasswords",
             S::RemoteGitIdentity => "remote.gitIdentity",
             // 各台主机的设置合在 `remote.hosts` 一项中，按主机逐项改写。
@@ -458,6 +459,7 @@ impl Setting {
             Setting::TerminalModule => t!("settings-terminal-module"),
             Setting::RemoteModule => t!("settings-remote-module"),
             Setting::LspModule => t!("settings-lsp-module"),
+            Setting::CodeStatsModule => t!("stats-title"),
             Setting::RemoteRememberPasswords => t!("settings-remote-remember-passwords"),
             Setting::RemoteGitIdentity => t!("settings-remote-git-identity"),
             Setting::HostShell => t!("settings-host-shell"),

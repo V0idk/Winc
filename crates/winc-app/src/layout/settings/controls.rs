@@ -205,6 +205,7 @@ impl Setting {
             | Setting::TerminalModule
             | Setting::RemoteModule
             | Setting::LspModule
+            | Setting::CodeStatsModule
             | Setting::PluginsModule
             | Setting::PluginCheckUpdates
             | Setting::Plugin(_)

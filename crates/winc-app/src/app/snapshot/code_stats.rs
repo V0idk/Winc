@@ -1,0 +1,153 @@
+//! 代码统计面板的开关、汇总与明细，以及可选的 cloc 端到端测试。
+use super::*;
+use crate::app::stats::{Column, Hit, scan};
+use winc_editor::shell::Cancel;
+
+fn middle(rect: Rect) -> (f32, f32) {
+    (rect.x + rect.w / 2., rect.y + rect.h / 2.)
+}
+fn press(app: &mut App, hit: Hit) {
+    let rect = app.stats.hits.iter().find(|(_, h)| *h == hit).unwrap().0;
+    click(app, middle(rect));
+    paint(app);
+}
+
+#[test]
+fn code_stats_panel() {
+    let dir = search_folder("stats-view");
+    let mut app = app_with(&dir, false);
+    paint(&mut app);
+    let h = app.layout.editor.h;
+    let button = app
+        .hits
+        .status
+        .iter()
+        .find(|(_, i)| *i == StatusItem::Stats)
+        .unwrap()
+        .0;
+    click(&mut app, middle(button));
+    assert!(app.stats.open);
+    let result = scan::parse(
+        &dir,
+        r#"{
+        "header":{},
+        "./src/main.rs":{"code":12,"comment":3,"blank":1},
+        "./src/config.rs":{"code":2,"comment":1,"blank":0},
+        "./Cargo.toml":{"code":9,"comment":0,"blank":2},
+        "SUM":{}
+    }"#,
+    )
+    .unwrap();
+    app.receive_stats(1, Ok(result));
+    paint(&mut app);
+    assert!(app.layout.editor.bottom() < app.stats.card.y);
+    let card = app.stats.card;
+    let x = card.x + 80.;
+    let y = card.y - 2.;
+    app.on_mouse_move(x, y);
+    app.on_mouse_down(MouseButton::Left);
+    app.on_mouse_move(x, y - 40.);
+    app.on_mouse_up(MouseButton::Left);
+    paint(&mut app);
+    assert_eq!(app.stats.card.h, card.h + 40.);
+    assert_eq!(app.stats.total.files, 3);
+    assert_eq!(app.stats.total.code, 23);
+    assert_eq!(app.stats.total.min_lines, 3);
+    assert_eq!(app.stats.total.max_lines, 16);
+    assert_eq!(app.stats.total.value(Column::AvgLines), 10.);
+    assert_eq!(app.stats.groups[0].summary.name, ".rs");
+    press(&mut app, Hit::Sort(Column::Code));
+    assert_eq!(app.stats.groups[0].summary.name, ".toml");
+    press(&mut app, Hit::Group(1));
+    assert_eq!(app.stats.selected, Some(1));
+    assert_eq!(app.stats.groups[1].files[0].name, "src/config.rs");
+    press(&mut app, Hit::File(0));
+    assert!(
+        app.editor
+            .active()
+            .unwrap()
+            .path
+            .as_ref()
+            .unwrap()
+            .ends_with("src/config.rs")
+    );
+    press(&mut app, Hit::Overview);
+    assert_eq!(app.stats.selected, None);
+    press(&mut app, Hit::Refresh);
+    app.receive_stats(1, Err("stale".to_owned()));
+    assert_ne!(app.stats.message, "stale");
+    app.receive_stats(2, Ok(Vec::new()));
+    assert!(app.stats.groups.is_empty());
+    paint(&mut app);
+    press(&mut app, Hit::Hide);
+    assert_eq!(app.layout.editor.h, h);
+    app.receive_stats(2, Err("closed".to_owned()));
+    assert_ne!(app.stats.message, "closed");
+    app.settings_toggle(Setting::CodeStatsModule);
+    let (restored, warnings) = Config::parse(&app.config.to_json());
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_eq!(restored.code_stats_enabled, Some(false));
+    paint(&mut app);
+    assert!(!app.hits.status.iter().any(|(_, i)| *i == StatusItem::Stats));
+    delete_for_test(&dir).unwrap();
+}
+
+#[test]
+#[ignore = "requires cloc and scans the checkout"]
+fn code_stats_checkout() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap();
+    let shell = winc_editor::format::Formatter::default().shell().clone();
+    // 非 Git 目录与 Git 工作区分别检查，包含空格、中文路径和重复内容。
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    for name in ["文件 A.py", "copy.py"] {
+        winc_backend::fs::write(root.join(name), b"# note\nx = 1\n").unwrap();
+    }
+    let simple = scan::run(root, &shell, &Cancel::default()).unwrap();
+    assert_eq!(simple.len(), 1);
+    assert_eq!(simple[0].summary.code, 2);
+    assert_eq!(simple[0].summary.comments, 2);
+    let git = shell.find("git").unwrap();
+    assert!(
+        shell
+            .command(&git)
+            .current_dir(root)
+            .args(["init", "-q"])
+            .output()
+            .unwrap()
+            .status
+            .success()
+    );
+    winc_backend::fs::write(root.join(".gitignore"), b"copy.py\n").unwrap();
+    let tracked = scan::run(root, &shell, &Cancel::default()).unwrap();
+    let py = tracked
+        .iter()
+        .find(|group| group.summary.name == ".py")
+        .unwrap();
+    assert_eq!(py.summary.files, 1);
+    assert_eq!(py.files[0].name, "文件 A.py");
+    let groups = scan::run(dir, &shell, &Cancel::default()).unwrap();
+    let mut app = app_with(dir, false);
+    app.open_path(&dir.join("crates/winc-app/src/app/stats.rs"));
+    app.toggle_stats();
+    app.receive_stats(1, Ok(groups));
+    eprintln!(
+        "{} extensions, {} files, {} code",
+        app.stats.groups.len(),
+        app.stats.total.files,
+        app.stats.total.code
+    );
+    assert!(
+        app.stats
+            .groups
+            .iter()
+            .any(|g| g.summary.name == ".rs" && g.files.len() > 100)
+    );
+    shoot(&mut app, "code-stats");
+    press(&mut app, Hit::Group(0));
+    shoot(&mut app, "code-stats-detail");
+}

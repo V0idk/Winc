@@ -56,6 +56,7 @@ pub(crate) enum ScrollTarget {
     TerminalStrip,
     /// 终端的回滚缓冲，或终端中接收滚轮的程序。
     Terminal,
+    Stats,
     /// Markdown 预览。
     Markdown,
     /// PDF 预览的缩略图栏。
@@ -154,6 +155,9 @@ impl App {
             } else {
                 ScrollTarget::Nothing
             };
+        }
+        if self.stats.card.contains(x, y) {
+            return ScrollTarget::Stats;
         }
         let in_list =
             |app: &App| app.commit_parts().list.contains(x, y) || app.in_commit_overflow(x, y);
@@ -324,6 +328,7 @@ impl App {
                 self.terminal.strip.wheel(delta);
             }
             ScrollTarget::Terminal => self.terminal_wheel(dy),
+            ScrollTarget::Stats => self.stats.scroll(sx, sy),
             ScrollTarget::Markdown => {
                 // 横向滚动落在比正文宽的表格上时滚动该表格，其余按竖直方向滚动预览。
                 let table =

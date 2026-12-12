@@ -162,6 +162,7 @@ pub(super) const SECTIONS: &[(&str, &[Field])] = &[
     ("format", FORMAT),
     ("files", FILES),
     ("lsp", LSP),
+    ("codeStats", &[bool_field!("enabled", code_stats_enabled)]),
     ("plugins", super::plugins::PLUGINS),
 ];
 
