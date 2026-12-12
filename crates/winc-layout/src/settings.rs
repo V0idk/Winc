@@ -525,6 +525,8 @@ pub enum Setting {
     TerminalModule,
     /// 远程模块的开关。
     RemoteModule,
+    /// 代码统计模块的开关。
+    CodeStatsModule,
     /// 插件模块的开关。
     PluginsModule,
     /// 语言服务器（`lsp.enabled`）。

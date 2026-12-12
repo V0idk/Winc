@@ -1,0 +1,122 @@
+{
+  "id": "local.cloc",
+  "name": "cloc 代码统计",
+  "version": "1.0.0",
+  "winc": ">=0.2.991",
+  "description": "按文件后缀统计本地项目的代码、注释和空行，支持查看逐文件明细。",
+  "permissions": [
+    {
+      "kind": "process",
+      "command": "python",
+      "args": [
+        "-I",
+        "-X",
+        "utf8",
+        "${plugin:dir}/report.py"
+      ]
+    }
+  ],
+  "requires": [
+    {
+      "program": "python",
+      "message": "请将 Python 3.10 或更高版本加入 PATH。"
+    },
+    {
+      "program": "cloc",
+      "message": "请将 cloc 加入 PATH。使用 npm 版 cloc 时还需要 Perl。"
+    }
+  ],
+  "contributes": {
+    "inputs": [
+      {
+        "key": "extension",
+        "title": "文件后缀",
+        "type": "choice",
+        "options": [
+          "全部后缀"
+        ],
+        "default": "全部后缀",
+        "remember": false,
+        "discover": {
+          "command": {
+            "command": "python",
+            "args": [
+              "-I",
+              "-X",
+              "utf8",
+              "${plugin:dir}/report.py",
+              "list"
+            ],
+            "cwd": "${project:root}",
+            "shell": false
+          }
+        }
+      }
+    ],
+    "commands": [
+      {
+        "id": "report",
+        "title": "cloc · 生成代码统计表",
+        "command": "python",
+        "args": [
+          "-I",
+          "-X",
+          "utf8",
+          "${plugin:dir}/report.py",
+          "report",
+          "${input:extension}"
+        ],
+        "cwd": "${project:root}",
+        "shell": false,
+        "in": "background",
+        "output": {
+          "to": "newDocument",
+          "language": "markdown"
+        },
+        "when": {
+          "remote": false
+        }
+      }
+    ],
+    "dialogs": [
+      {
+        "id": "panel",
+        "title": "cloc 代码统计",
+        "description": "选择全部后缀查看汇总，或选择单个后缀查看每个文件的行数。统计以已保存的文件为准。",
+        "fields": [
+          "extension"
+        ],
+        "footer": {
+          "right": [
+            {
+              "title": "统计行数",
+              "command": "local.cloc.report"
+            }
+          ]
+        }
+      }
+    ],
+    "buttons": [
+      {
+        "command": "dialog:local.cloc.panel",
+        "where": "statusBar",
+        "title": "代码统计",
+        "when": {
+          "remote": false
+        }
+      }
+    ],
+    "menus": [
+      {
+        "command": "dialog:local.cloc.panel",
+        "where": [
+          "project"
+        ],
+        "title": "cloc 代码统计…",
+        "when": {
+          "remote": false
+        }
+      }
+    ]
+  }
+}

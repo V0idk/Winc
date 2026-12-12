@@ -37,6 +37,8 @@ pub enum StatusItem {
     PluginPanel(u16),
     /// 调试会话活跃或构建中时的状态入口：点击重新呼出调试面板。
     Debug,
+    /// 代码统计面板开关。
+    Stats,
     /// 后台检查找到了新版本：点击打开更新窗口。
     Update,
     /// 只读开关：菜单中可把当前文件或全部文件设为只读，或恢复为可以编辑。
@@ -65,6 +67,9 @@ impl App {
     pub(in crate::app) fn open_status_menu(&mut self, item: StatusItem) {
         if let StatusItem::PluginPanel(at) = item {
             return self.toggle_plugin_panel_button(at);
+        }
+        if item == StatusItem::Stats {
+            return self.toggle_stats();
         }
         if item == StatusItem::Debug {
             return self.show_debug_tab();
@@ -119,6 +124,7 @@ impl App {
             (
                 StatusItem::Position
                 | StatusItem::Branch
+                | StatusItem::Stats
                 | StatusItem::PluginPanel(_)
                 | StatusItem::Debug
                 | StatusItem::Update

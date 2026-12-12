@@ -238,6 +238,11 @@ impl App {
                 | Target::TerminalDivider(_)
                 | Target::PluginPanelDivider
                 | Target::GitPanel(crate::app::git::panel::PanelHit::Divider)
+                | Target::Stats(
+                    crate::app::stats::Hit::Divider
+                        | crate::app::stats::Hit::Vertical
+                        | crate::app::stats::Hit::Horizontal
+                )
                 | Target::OutlineDivider
                 | Target::OpenEditorsDivider
                 | Target::SectionDivider(_)
@@ -413,6 +418,7 @@ impl App {
             Target::TerminalDivider(dock) => Hover::TerminalDivider(dock),
             Target::PluginPanelDivider => Hover::PluginPanelDivider,
             Target::GitPanel(hit) => Hover::GitPanel(hit),
+            Target::Stats(hit) => Hover::Stats(hit),
             Target::OutlineDivider => Hover::OutlineDivider,
             Target::OpenEditorsDivider => Hover::OpenEditorsDivider,
             Target::SectionDivider(index) => Hover::SectionDivider(index),
@@ -653,6 +659,9 @@ impl App {
         // Git 面板最大化时盖在侧栏、编辑区和终端上面：先于它们判断。
         if let Some(target) = self.git_panel_target(x, y) {
             return target;
+        }
+        if let Some(hit) = self.stats.hit(x, y) {
+            return Target::Stats(hit);
         }
         if self.hits.tree_more.is_some_and(|more| more.contains(x, y)) {
             return Target::TreeMore;
@@ -1257,6 +1266,7 @@ pub(super) enum Target {
     PluginPanelDivider,
     /// Git 面板中可点击的位置。
     GitPanel(crate::app::git::panel::PanelHit),
+    Stats(crate::app::stats::Hit),
     /// 文件视图中大纲标题行的上沿。
     OutlineDivider,
     OpenEditorsDivider,

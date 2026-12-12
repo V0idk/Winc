@@ -165,6 +165,7 @@ pub(super) static SECTIONS: &[(&str, &[Field])] = &[
     ("files", FILES),
     ("lsp", LSP),
     ("debug", DEBUG),
+    ("codeStats", &[bool_field!("enabled", code_stats_enabled)]),
     ("plugins", super::plugins::PLUGINS),
 ];
 

@@ -634,6 +634,8 @@ pub struct Config {
     pub fix_commands: BTreeMap<String, String>,
     /// 是否启用语言服务器。没有写明时，有插件或设置提供服务器即启用。
     pub lsp_enabled: Option<bool>,
+    /// 项目代码统计面板（默认打开入口）。
+    pub code_stats_enabled: Option<bool>,
     /// 是否启用插件模块，默认为否。
     pub plugins_enabled: Option<bool>,
     /// 是否启用调试。没有写明时，有插件或设置提供调试适配器即启用。调试在终端中运行程序，须同时启用

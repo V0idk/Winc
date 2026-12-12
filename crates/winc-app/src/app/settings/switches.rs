@@ -125,6 +125,7 @@ impl App {
             Setting::GitCombinedDiff => self.config.git_combined_diff == Some(true),
             Setting::TerminalModule => self.terminal_enabled(),
             Setting::RemoteModule => self.remote_enabled(),
+            Setting::CodeStatsModule => self.stats_enabled(),
             Setting::PluginsModule => self.plugins_enabled(),
             Setting::PluginCheckUpdates => self.config.plugins_check_updates != Some(false),
             Setting::Plugin(index) | Setting::PluginHeader(index) => {
@@ -375,6 +376,7 @@ impl App {
             }
             Setting::TerminalModule => self.config.terminal_enabled = Some(on),
             Setting::RemoteModule => self.config.remote_enabled = Some(on),
+            Setting::CodeStatsModule => self.config.code_stats_enabled = Some(on),
             Setting::PluginsModule => {
                 if !on && self.keep_editing_pages_anywhere(None) {
                     return;

@@ -164,6 +164,7 @@ impl Setting {
             Setting::LspInitializeTimeout => Some(t!("settings-lsp-initialize-timeout-desc")),
             Setting::GitModule => Some(t!("settings-git-module-desc")),
             Setting::RemoteModule => Some(t!("settings-remote-module-desc")),
+            Setting::CodeStatsModule => Some(t!("stats-desc")),
             Setting::PluginsModule => Some(t!("settings-plugins-module-desc")),
             Setting::RemoteGitIdentity => Some(t!("settings-remote-git-identity-desc")),
             Setting::RemoteServerDir => Some(t!("settings-remote-server-dir-desc")),

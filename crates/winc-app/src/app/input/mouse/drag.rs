@@ -326,6 +326,21 @@ impl App {
             }
             Drag::GitPanelDivider { start, size } => self.drag_git_panel(size - (y - start)),
             Drag::DebugSplitter(index) => self.drag_debug_splitter(index, x, y),
+            Drag::StatsScroll {
+                horizontal,
+                start,
+                initial,
+                ratio,
+            } => {
+                let s = &mut self.stats;
+                if horizontal {
+                    s.x = (initial + (x - start) * ratio).clamp(0., s.max_x)
+                } else {
+                    s.y = (initial + (y - start) * ratio).clamp(0., s.max_y)
+                }
+                self.request_redraw();
+            }
+            Drag::StatsDivider { start, size } => self.drag_stats(size - (y - start)),
             Drag::TerminalDivider { dock, start, size } => {
                 // 向上（面板在右侧时向左）拖动使面板变大；按排版允许的范围限制后再记录，
                 // 使记录的尺寸等于绘制的尺寸。拖过编辑区最小尺寸的一半时吸附为最大化，往回拖

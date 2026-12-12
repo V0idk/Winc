@@ -116,6 +116,7 @@ impl App {
             Layout::search_rect(self.layout.editor, rows, self.layout.scrollbar_hit());
 
         self.place_git_and_plugin_panels();
+        self.place_stats();
         self.place_terminal();
         self.place_docked_outline();
         self.place_docked_open_editors();

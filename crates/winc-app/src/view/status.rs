@@ -704,6 +704,22 @@ pub(super) fn draw_status(app: &mut App, frame: &mut Frame<'_>) {
         &mut status_hits,
     );
     draw_debug_status(app, frame, bar, &mut right, &mut status_hits);
+    if app.stats_enabled()
+        && let Some((pill, center)) = icon_slot(bar, &mut right, 1.0)
+    {
+        let item = StatusItem::Stats;
+        let hovered = app.pointer.hover == Hover::Status(item);
+        draw_button(frame, p, pill, bar, hovered, false);
+        let ink = if app.stats.open {
+            p.accent
+        } else if hovered {
+            p.text
+        } else {
+            p.text_muted
+        };
+        super::stats::chart(frame, center, ink, bar);
+        status_hits.push((pill.intersect(bar), item));
+    }
 
     // 只读开关位于远程/插件按钮左侧；文档因自身的状态而只读时不显示。
     // 只看 Markdown 预览时没有文本，同一个开关也显示（包括开启「全部只读」时，便于关闭）。

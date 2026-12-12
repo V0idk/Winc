@@ -276,6 +276,7 @@ impl Setting {
             | Setting::FileAssociations
             | Setting::TerminalModule
             | Setting::RemoteModule
+            | Setting::CodeStatsModule
             | Setting::PluginsModule
             | Setting::PluginCheckUpdates
             | Setting::Plugin(_)

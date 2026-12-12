@@ -47,6 +47,7 @@ pub(crate) mod preview;
 mod settings;
 pub(crate) use settings::CachedMdLayout;
 mod shaped;
+mod stats;
 mod status;
 mod suggest;
 mod terminal;
@@ -291,6 +292,7 @@ fn draw_contents(app: &mut App, frame: &mut Frame<'_>) {
     if !partial || frame.damaged(layout.terminal) || frame.damaged(layout.other_terminal) {
         terminal::draw_terminal(app, frame);
     }
+    stats::draw(app, frame);
     // 最大化的 Git 面板盖在侧栏和编辑区上面：两者的圆角先修整好，面板再画在上面。
     let git_full = app.git.panel.full && app.git_panel_shown();
     if git_full {
@@ -477,6 +479,9 @@ fn draw_island_corners(app: &App, frame: &mut Frame<'_>, editor: bool, sidebar: 
         if card.h > 0.0 && card.w > 0.0 {
             round_island(app, frame, card);
         }
+    }
+    if app.stats.card.h > 0.0 {
+        round_island(app, frame, app.stats.card);
     }
     if l.git_panel.h > 0.0 {
         round_island(app, frame, l.git_panel);

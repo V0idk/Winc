@@ -45,6 +45,7 @@ impl SettingsPage {
                 S::GitModule,
                 S::TerminalModule,
                 S::RemoteModule,
+                S::CodeStatsModule,
                 S::PluginsModule,
             ])],
             SettingsPage::Format => formatting(listed),

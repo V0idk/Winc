@@ -28,6 +28,7 @@ mod settings;
 pub(crate) mod setup;
 #[cfg(test)]
 mod snapshot;
+pub(crate) mod stats;
 mod status;
 pub(crate) mod terminal;
 pub(crate) mod tickets;
@@ -547,6 +548,8 @@ pub enum UserEvent {
     ShellCommandDone(crate::shell_command::Done),
     /// 本机可用 shell 的检测已完成。
     TerminalShells(Vec<terminal::shells::ShellChoice>),
+    /// 后台 cloc 统计完成。
+    StatsReady(u64, Result<Vec<stats::Group>, String>),
     /// 退出或关闭窗口前的确认结果（终端中有程序在运行）：用户确认时为真，取消时为假。
     TerminalQuit(bool),
     /// 关闭前确认（`confirm_close`）的结果：用户确认时为真，取消时为假。
@@ -753,6 +756,16 @@ enum Drag {
     TerminalDivider {
         /// 此次拖动所调整的停靠面板。
         dock: terminal::Dock,
+        start: f32,
+        size: f32,
+    },
+    StatsScroll {
+        horizontal: bool,
+        start: f32,
+        initial: f32,
+        ratio: f32,
+    },
+    StatsDivider {
         start: f32,
         size: f32,
     },
@@ -989,6 +1002,7 @@ pub struct App {
     pub(crate) lsp: lsp::Manager,
     /// 终端面板（终端模块）。
     pub(crate) terminal: terminal::TerminalPanel,
+    pub(crate) stats: stats::Panel,
     /// 当前目录的运行配置。
     pub(crate) run: terminal::run::RunConfigs,
     /// 调试会话和调试面板（调试模块）。
