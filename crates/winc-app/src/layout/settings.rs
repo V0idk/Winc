@@ -462,6 +462,8 @@ pub enum Setting {
     RemoteModule,
     /// 语言服务器模块的开关（`lsp.enabled`）。
     LspModule,
+    /// 代码统计模块的开关。
+    CodeStatsModule,
     /// 插件模块的开关。
     PluginsModule,
     /// 选择安装来源。

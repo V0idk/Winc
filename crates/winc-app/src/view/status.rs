@@ -506,6 +506,21 @@ pub(super) fn draw_status(app: &mut App, frame: &mut Frame<'_>) {
     }
 
     draw_other_terminal_toggle(app, frame, bar, &mut right, &mut status_hits);
+    if app.stats_enabled() {
+        let item = StatusItem::Stats;
+        let (pill, center) = icon_slot(bar, &mut right, BOX_INK, 1.0);
+        let hovered = app.pointer.hover == Hover::Status(item);
+        draw_button(frame, p, pill, bar, hovered, false);
+        let ink = if app.stats.open {
+            p.accent
+        } else if hovered {
+            p.text
+        } else {
+            p.text_muted
+        };
+        super::stats::chart(frame, center, ink, bar);
+        status_hits.push((pill, item));
+    }
     draw_git_panel_toggle(app, frame, bar, &mut right, &mut status_hits);
 
     // 远程模块开着时终端开关左边是连接远端主机的按钮：点击打开主机面板。打开的目录在远端

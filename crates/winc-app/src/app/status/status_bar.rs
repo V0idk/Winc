@@ -34,6 +34,8 @@ pub enum StatusItem {
     Branch,
     /// 终端面板的开关（终端模块开着时在设置按钮左边）。
     Terminal,
+    /// 代码统计面板的开关。
+    Stats,
     /// 另一侧终端面板的开关（该面板中有终端时在终端面板的开关左边）。
     OtherTerminal,
     /// Git 面板的开关（日志在 Git 面板中时在终端开关左边）。
@@ -67,6 +69,9 @@ impl App {
     /// 分支名弹出的是提交视图里同一个分支选择器（往上展开），不另做一套菜单：切换、新建、同步都
     /// 在一处。
     pub(in crate::app) fn open_status_menu(&mut self, item: StatusItem) {
+        if item == StatusItem::Stats {
+            return self.toggle_stats();
+        }
         if item == StatusItem::Terminal {
             return self.click_terminal_button();
         }
@@ -129,6 +134,7 @@ impl App {
                 StatusItem::Position
                 | StatusItem::Branch
                 | StatusItem::Terminal
+                | StatusItem::Stats
                 | StatusItem::OtherTerminal
                 | StatusItem::GitPanel
                 | StatusItem::Remote

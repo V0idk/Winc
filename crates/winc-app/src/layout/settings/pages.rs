@@ -534,6 +534,7 @@ impl SettingsPage {
                 S::TerminalModule,
                 S::RemoteModule,
                 S::LspModule,
+                S::CodeStatsModule,
                 S::PluginsModule,
             ])],
             SettingsPage::Format => {
@@ -830,6 +831,7 @@ impl Setting {
             | S::TerminalModule
             | S::RemoteModule
             | S::LspModule
+            | S::CodeStatsModule
             | S::PluginsModule => SettingsPage::Modules,
             S::RemoteRememberPasswords | S::RemoteGitIdentity => SettingsPage::Remote,
             S::RemoteServerDir

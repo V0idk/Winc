@@ -218,6 +218,8 @@ impl App {
                 CursorIcon::ColResize
             }
         } else if matches!(self.pointer.drag, Drag::GitPanelDivider { .. })
+            || matches!(self.pointer.drag, Drag::StatsDivider { .. })
+            || self.pointer.hover == Hover::Stats(crate::app::stats::Hit::Divider)
             || self.pointer.hover == Hover::GitPanel(crate::app::git::panel::PanelHit::Divider)
         {
             CursorIcon::RowResize
@@ -277,7 +279,8 @@ impl App {
                     crate::app::preview::markdown::TocTarget::Heading(_)
                         | crate::app::preview::markdown::TocTarget::Pin
                 )
-        ) || matches!(target, Target::BlameOpen(_))
+        ) || matches!(target, Target::Stats(hit) if hit.clickable())
+            || matches!(target, Target::BlameOpen(_))
             || matches!(target, Target::InlineBlame(_)) && self.command_held()
             || self.terminal.link.is_some()
             || self.pointer.link.is_some()

@@ -790,6 +790,7 @@ impl App {
                 self.answered_python_environment(venv, load)
             }
             UserEvent::ShellCommandDone(done) => self.shell_command_done(done),
+            UserEvent::StatsReady(id, result) => self.receive_stats(id, result),
             UserEvent::TerminalShells(shells) => {
                 self.terminal.shells = shells;
                 self.request_redraw();

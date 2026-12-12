@@ -925,6 +925,28 @@ pub(in crate::view) fn tooltip(app: &App) -> Option<(Rect, String)> {
         Hover::Start(_) | Hover::PickerRow(_) => super::start::recent_tooltip(app),
         // 状态栏中被截短的消息：提示全文。
         Hover::StatusMessage => Some((app.hits.status_message?, app.status_text()?.into_owned())),
+        Hover::Stats(hit) => {
+            use crate::app::stats::Hit;
+            let rect = app.stats.hits.iter().find(|(_, h)| *h == hit)?.0;
+            let label = match hit {
+                Hit::Refresh => t!("stats-refresh").to_owned(),
+                Hit::Hide => t!("stats-hide").to_owned(),
+                Hit::File(i) => app
+                    .stats
+                    .groups
+                    .get(app.stats.selected?)?
+                    .files
+                    .get(i)?
+                    .name
+                    .clone(),
+                _ => return None,
+            };
+            Some((rect, label))
+        }
+        Hover::Status(item @ crate::app::StatusItem::Stats) => {
+            let rect = app.hits.status.iter().find(|(_, i)| *i == item)?.0;
+            Some((rect, t!("stats-title").to_string()))
+        }
         Hover::Status(item @ crate::app::StatusItem::Terminal) => {
             let rect = app.hits.status.iter().find(|(_, i)| *i == item)?.0;
             let dock = crate::app::terminal::Dock::Primary;

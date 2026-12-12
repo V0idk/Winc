@@ -565,6 +565,8 @@ pub struct Config {
     pub fix_commands: BTreeMap<String, String>,
     /// 是否启用语言服务器模块（为打开的文件提供语言服务器），默认为否。
     pub lsp_enabled: Option<bool>,
+    /// 项目代码统计面板（默认打开入口）。
+    pub code_stats_enabled: Option<bool>,
     /// 是否启用插件模块，默认为否。
     pub plugins_enabled: Option<bool>,
     /// 插件是否启用，按插件标识保存。项目中的值只在当前项目生效。

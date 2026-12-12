@@ -57,6 +57,7 @@ impl App {
         let mut app = Self {
             editor,
             terminal: terminal::TerminalPanel::default(),
+            stats: Default::default(),
             run: terminal::run::RunConfigs::default(),
             remote_projects: Default::default(),
             store: crate::app::settings::Store {
