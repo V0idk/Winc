@@ -23,29 +23,30 @@ pub(super) fn draw(app: &mut App, frame: &mut Frame<'_>) {
                 frame.rounded(Rect::new(x - 1.25, y - 1.25, 2.5, 2.5), 1.25, grip);
             }
         }
-        for (part, sign) in [(Part::Back, -1.0), (Part::Forward, 1.0)] {
-            let enabled = app.navigation_enabled(part);
-            let slot = bar.slot(part);
-            let (x, y) = center(slot);
-            if !dragging && enabled && app.pointer.hover == Hover::Navigation(part) {
-                frame.rounded(slot.inset(1.0, 3.0), 13.0, p.hover);
-            }
-            let color = if enabled {
-                p.text
-            } else {
-                p.text_dim.alpha(0.45)
-            };
-            let tip = x + sign * 6.0;
-            frame.stroke(
-                &[
-                    Stroke::Line(x - sign * 6.0, y, tip, y),
-                    Stroke::Line(x + sign, y - 5.0, tip, y),
-                    Stroke::Line(x + sign, y + 5.0, tip, y),
-                ],
-                1.6,
-                color,
-                slot,
-            );
-        }
     });
+
+    // 箭头独立于背景绘制，避免禁用色与悬浮栏的透明度叠加。
+    for (part, sign) in [(Part::Back, -1.0), (Part::Forward, 1.0)] {
+        let slot = bar.slot(part);
+        let (x, y) = center(slot);
+        let color = if !app.navigation_enabled(part) {
+            p.text.alpha(0.52)
+        } else if !dragging && app.pointer.hover == Hover::Navigation(part) {
+            frame.rounded(slot.inset(1.0, 3.0), 13.0, p.hover);
+            p.accent
+        } else {
+            p.text
+        };
+        let tip = x + sign * 6.0;
+        frame.stroke(
+            &[
+                Stroke::Line(x - sign * 6.0, y, tip, y),
+                Stroke::Line(x + sign, y - 5.0, tip, y),
+                Stroke::Line(x + sign, y + 5.0, tip, y),
+            ],
+            1.8,
+            color,
+            slot,
+        );
+    }
 }
