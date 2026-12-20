@@ -167,7 +167,17 @@ impl App {
             || matches!(target, Target::MarkdownText(None))
             || (matches!(target, Target::LogText) && self.log_text_at(x, y, false).is_some());
 
-        let icon = if let Hover::ResizeEdge(direction) = self.pointer.hover {
+        let icon = if self.dragging_navigation() {
+            CursorIcon::Grabbing
+        } else if let Target::Navigation(part) = target {
+            if part == crate::app::nav_bar::Part::Grip {
+                CursorIcon::Grab
+            } else if self.navigation_enabled(part) {
+                CursorIcon::Pointer
+            } else {
+                CursorIcon::Default
+            }
+        } else if let Hover::ResizeEdge(direction) = self.pointer.hover {
             resize_cursor(direction)
         } else if matches!(self.pointer.drag, Drag::Scrollbar { .. }) {
             // 拖动滚动条期间鼠标经过文字和链接时保持箭头。

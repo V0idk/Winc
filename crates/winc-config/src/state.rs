@@ -181,6 +181,8 @@ pub struct State {
     pub markdown_code_nowrap: bool,
     /// 钉住的 Markdown 标题列表的宽度（逻辑像素）；未拖动过时按标题长度自动确定。
     pub markdown_toc_width: Option<f32>,
+    /// 悬浮导航栏在可移动范围内的横纵位置，均为 0 到 1 的比例。
+    pub navigation_position: Option<(f32, f32)>,
     /// 用户最近选择的语言（语言的标识），最近的在前，至多 [`State::RECENT_LANGUAGES`] 种。
     pub recent_languages: Vec<String>,
     /// 侧栏宽度（逻辑像素）；`None` 表示没有调整过。所有视图、窗口和仓库共用，下次启动沿用。
@@ -640,6 +642,14 @@ impl State {
             root.get("markdownTocPinned").and_then(Json::as_bool) == Some(true);
         state.markdown_code_nowrap =
             root.get("markdownCodeNowrap").and_then(Json::as_bool) == Some(true);
+        state.navigation_position = root
+            .get("navigationPosition")
+            .and_then(Json::as_array)
+            .and_then(|v| {
+                let [x, y] = v else { return None };
+                let (x, y) = (x.as_number()? as f32, y.as_number()? as f32);
+                ((0.0..=1.0).contains(&x) && (0.0..=1.0).contains(&y)).then_some((x, y))
+            });
         state.markdown_toc_width = root
             .get("markdownTocWidth")
             .and_then(Json::as_number)
@@ -888,6 +898,12 @@ impl State {
         }
         if self.markdown_code_nowrap {
             fields.push(("markdownCodeNowrap", Json::Bool(true)));
+        }
+        if let Some((x, y)) = self.navigation_position {
+            fields.push((
+                "navigationPosition",
+                Json::Array(vec![Json::Number(f64::from(x)), Json::Number(f64::from(y))]),
+            ));
         }
         if let Some(width) = self.markdown_toc_width {
             fields.push(("markdownTocWidth", Json::Number(f64::from(width))));

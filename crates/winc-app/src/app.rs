@@ -14,6 +14,7 @@ mod hover;
 mod input;
 mod lifecycle;
 pub(crate) mod lsp;
+pub(crate) mod nav_bar;
 pub(crate) mod plugins;
 pub(crate) mod preview;
 mod release_notes;
@@ -665,6 +666,9 @@ impl Focus {
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Drag {
     None,
+    Navigation {
+        grab: (f32, f32),
+    },
     /// 拖动设置卡片的标题行；`grab` 是按下处相对卡片左上角的位置。
     SettingsCard {
         grab: (f32, f32),

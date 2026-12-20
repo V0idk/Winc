@@ -80,6 +80,8 @@ pub(crate) type MarkdownLinkHit = (
 /// 本帧绘制时记录的可点击范围与位置。
 #[derive(Default)]
 pub struct Hits {
+    /// 只在前台窗格绘制一次，临时切换窗格判断悬停时仍按实际位置命中。
+    pub(crate) navigation_bar: Option<crate::app::nav_bar::Bar>,
     /// 可见诊断的命中范围。提示内容在悬停时按位置从文档中读取。
     pub(crate) lsp_diagnostics: Vec<DiagnosticHit>,
     /// 可见内联提示各部分的命中范围。
@@ -245,6 +247,7 @@ impl Hits {
     /// 字段在此逐个列出：新增字段而未在此处理时无法通过编译。
     pub(crate) fn clear(&mut self) {
         let Hits {
+            navigation_bar,
             lsp_diagnostics,
             inlays,
             lsp_actions,
@@ -317,6 +320,7 @@ impl Hits {
             tab_switch,
             http_runs,
         } = self;
+        *navigation_bar = None;
         lsp_diagnostics.clear();
         inlays.clear();
         *lsp_actions = None;

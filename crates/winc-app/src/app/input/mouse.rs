@@ -127,6 +127,10 @@ impl App {
         }
         let was_scrollbar = matches!(self.pointer.drag, Drag::Scrollbar { .. });
         let was_diff_split = matches!(self.pointer.drag, Drag::DiffSplit { .. });
+        let was_navigation = self.dragging_navigation();
+        if was_navigation && button == MouseButton::Left {
+            self.finish_navigation_drag();
+        }
         let was_toc_resize = matches!(self.pointer.drag, Drag::MarkdownTocResize { .. });
         let was_divider = matches!(
             self.pointer.drag,
@@ -183,10 +187,16 @@ impl App {
             self.request_redraw();
         }
         // 松开连接带或标题列表边缘后重绘，去掉拖动时的强调色竖线。
-        if was_diff_split || was_toc_resize {
+        if was_diff_split || was_toc_resize || was_navigation {
             self.request_redraw();
         }
-        if was_scrollbar || was_tab || was_block || was_diff_split || was_toc_resize {
+        if was_scrollbar
+            || was_tab
+            || was_block
+            || was_diff_split
+            || was_toc_resize
+            || was_navigation
+        {
             self.refresh_pointer_hover();
         }
         self.update_cursor_icon();

@@ -172,6 +172,7 @@ impl Setting {
             | Setting::DiffCollapse
             | Setting::DiffIndentHeuristic
             | Setting::StatusBar
+            | Setting::FloatingNavigation
             | Setting::FullTabNames
             | Setting::CloseTabOnDoubleClick
             | Setting::RenameOnTabClick

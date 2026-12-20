@@ -37,6 +37,12 @@ impl App {
 
     /// [`Self::on_mouse_move`] 中更新悬停、指针样式和拖动的部分。
     fn follow_pointer(&mut self, x: f32, y: f32) {
+        if self.dragging_navigation() {
+            self.pointer.mouse = (x, y);
+            self.set_hover(Hover::None);
+            self.request_redraw();
+            return;
+        }
         if self.pointer.mouse != (x, y) {
             self.overlays.tooltip.lsp_dismissed = false;
         }
@@ -644,7 +650,7 @@ impl App {
                 self.request_redraw();
             }
             // 设置卡片在上面设置浮层打开时的分支中拖动；浮层已关闭时不再处理。
-            Drag::None | Drag::SettingsCard { .. } => {}
+            Drag::None | Drag::SettingsCard { .. } | Drag::Navigation { .. } => {}
         }
     }
 

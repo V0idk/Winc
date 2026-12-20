@@ -182,6 +182,8 @@ pub enum Setting {
     HighlightActiveBracketPair,
     /// 显示状态栏。
     StatusBar,
+    /// 编辑区悬浮导航栏。
+    FloatingNavigation,
     /// 编辑器的标签按文件名加宽，不截短文件名。
     FullTabNames,
     /// 双击编辑器的标签时关闭该标签（`editor.closeTabOnDoubleClick`）。

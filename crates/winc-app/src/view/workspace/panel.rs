@@ -925,6 +925,14 @@ pub(in crate::view) fn tooltip(app: &App) -> Option<(Rect, String)> {
         Hover::Start(_) | Hover::PickerRow(_) => super::start::recent_tooltip(app),
         // 状态栏中被截短的消息：提示全文。
         Hover::StatusMessage => Some((app.hits.status_message?, app.status_text()?.into_owned())),
+        Hover::Navigation(part) => {
+            let rect = app.hits.navigation_bar.as_ref()?.slot(part);
+            let label = match part.action() {
+                Some(action) => with_key(action.title(), Some(action)),
+                None => t!("floating-navigation-drag").to_owned(),
+            };
+            Some((rect, label))
+        }
         Hover::Stats(hit) => {
             use crate::app::stats::Hit;
             let rect = app.stats.hits.iter().find(|(_, h)| *h == hit)?.0;

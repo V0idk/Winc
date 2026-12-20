@@ -235,6 +235,7 @@ impl App {
             self.target_at(x, y),
             Target::Scrollbar(..)
                 | Target::MarkdownHandle(_)
+                | Target::Navigation(crate::app::nav_bar::Part::Grip)
                 | Target::MarkdownToc(TocTarget::Resize)
                 | Target::Minimap
                 | Target::Splitter
@@ -396,6 +397,7 @@ impl App {
             Target::Gutter => Hover::Gutter,
             Target::TerminalDivider(dock) => Hover::TerminalDivider(dock),
             Target::GitPanel(hit) => Hover::GitPanel(hit),
+            Target::Navigation(part) => Hover::Navigation(part),
             Target::Stats(hit) => Hover::Stats(hit),
             Target::OutlineDivider => Hover::OutlineDivider,
             Target::CommitDrawerDivider(drawer) => Hover::CommitDrawerDivider(drawer),
@@ -625,6 +627,14 @@ impl App {
         }
         if l.search.contains(x, y) {
             return Target::Search;
+        }
+        if let Some(part) = self
+            .hits
+            .navigation_bar
+            .as_ref()
+            .and_then(|bar| bar.hit(x, y))
+        {
+            return Target::Navigation(part);
         }
         // 写全名的那一行画在分隔条之上，在这一行的高度内按下作用于这一行；其他高度拖动分隔条。
         let over_row = self.over_tree_overflow_row(y);
@@ -1338,6 +1348,7 @@ pub(super) enum Target {
     TerminalDivider(crate::app::terminal::Dock),
     /// Git 面板中可点击的位置。
     GitPanel(crate::app::git::panel::PanelHit),
+    Navigation(crate::app::nav_bar::Part),
     Stats(crate::app::stats::Hit),
     /// 文件视图中大纲标题行的上沿。
     OutlineDivider,
