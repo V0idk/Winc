@@ -1055,7 +1055,8 @@ pub(in crate::view) fn draw(app: &mut App, frame: &mut Frame<'_>, area: Rect) {
     let content = app.preview.markdown.height;
     if let Some(rows) = app.markdown_find_marks() {
         use winc_layout::{MARK_LANE, Ruler};
-        let ruler = Ruler::new(area, content.round() as usize, 0.0);
+        // 缩略图会缩窄正文区域，查找标记仍与右侧滚动条共用完整轨道。
+        let ruler = Ruler::new(track, content.round() as usize, 0.0);
         ruler.runs(frame, MARK_LANE, rows.iter().copied(), p.search_ruler);
     }
     crate::view::draw_scrollbar(

@@ -2,8 +2,8 @@
 
 use super::*;
 use crate::app::MARK_W;
-use crate::layout::{GIT_LANE, Ruler};
 use crate::view::editor::{DELETED_MARK_MAX_HALF, draw_deleted_mark, line_change_color};
+use winc_layout::{GIT_LANE, Ruler};
 
 /// 写原文行号并画改动标记。`skip` 中的行已经画了折叠箭头。
 pub(super) fn draw_source_gutter(
