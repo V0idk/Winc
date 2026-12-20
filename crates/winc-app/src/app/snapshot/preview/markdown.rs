@@ -9,6 +9,44 @@ fn near(px: u32, c: cpui_render::Color) -> bool {
 }
 
 #[test]
+fn markdown_find_marks_stay_on_the_scrollbar_with_a_minimap() {
+    use crate::layout::{MARK_LANE, Ruler};
+
+    let lines = "正文\n\n".repeat(60);
+    let text = format!("前言\n\n{lines}前言\n\n{lines}");
+    let (mut app, dir) = live_doc("md-minimap-search", &text);
+    // 用不透明颜色检查标记的位置，不依赖主题的混色。
+    let color = app.palette.search_current.alpha(1.0);
+    std::sync::Arc::make_mut(&mut app.palette).search_current = color;
+    assert!(app.run_action(crate::keymap::Action::Find));
+    app.bars.find.input.set_text("前言");
+    app.bars.search.query = "前言".into();
+    app.search_changed();
+    for enabled in [true, false] {
+        app.settings_toggle(Setting::Minimap);
+        settle(&mut app);
+        assert_eq!(app.layout.minimap.w > 0.0, enabled);
+        let &[_, row] = app.markdown_find_marks().unwrap() else {
+            panic!("expected two matches");
+        };
+        let md = &app.preview.markdown;
+        let mark = Ruler::new(md.area, md.height.round() as usize).rect(MARK_LANE, row..row + 1);
+        let image = app.frame.renderer.as_ref().unwrap().snapshot().unwrap();
+        let y = ((mark.y + mark.h / 2.0) * SCALE) as usize;
+        let marked = |x: f32| {
+            let pixel = image.pixels[y * image.width as usize + (x * SCALE) as usize];
+            near(pixel, color)
+        };
+        let x = mark.x + mark.w / 2.0;
+        assert!(marked(x));
+        if enabled {
+            assert!(!marked(x - (md.area.right() - app.layout.minimap.x)));
+        }
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
 fn standalone_minimap_does_not_draw_a_split_caret_in_the_number_gutter() {
     let (mut app, dir) = live_doc("md-minimap-caret", "A paragraph.\n\nAnother paragraph.\n");
     app.settings_toggle(Setting::Minimap);
