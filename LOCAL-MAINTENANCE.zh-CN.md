@@ -2,19 +2,20 @@
 
 日常开发和使用在 `codex/winc-local-features` 分支上进行。现有的 `origin` 指向 fork `V0idk/Winc`，`upstream` 指向原始仓库 `DEEIX-AI/Winc`。这一分支最初从本地 `dev` 和当时的 `origin/dev` 共同指向的提交开始。
 
-当前基线提交为 `328787a7f01c84ad57085677824131c46189eccc`。2026-12-18 从 `856da3577` 同步了上游的 93 个提交，同步前的分支保存在 `backup/winc-local-features-20261218-193715`。
+当前基线提交为 `82a4cca5f4666b069fba7f94e13615e58e3c21f3`。2026-12-20 从 `328787a7f` 同步了上游的 169 个提交，同步前的分支保存在 `backup/winc-local-features-20261220-131214`。
 
 ## 本地功能与提交
 
 | 功能 | 当前提交 ID | 保留的行为 |
 | --- | --- | --- |
-| 源码编辑器的 Git 删除标记 | `9beaafef250d3d0fb4c46d3d8795d36bf034d1f1` | 删除位置在行号栏、缩略图和概览标尺使用主题的 Git 删除色，默认主题为红色。变更卡片标题色与标记一致。 |
-| Markdown 预览缩略图、Git 变更卡片与手型光标 | `183863b51e2cc18bbb0e8cc1b7c4d51bfb1f02ef` | `editor.minimap` 同时控制 Markdown 单独预览中的源码缩略图，设置中搜索 Markdown 可以找到该项。点击定位、拖动滚动与预览同步，左侧原文行号栏和右侧概览显示 Git 变更。单独预览开启缩略图时不会画出分栏对照光标，分栏的对照光标与行号分开。单独预览和分栏预览中，点击行号旁的 Git 标记会打开现有卡片。支持上一处、下一处、回滚和查看差异，回滚可撤销。源码、单独预览和分栏预览中，鼠标悬停在可点击的行号栏 Git 标记上时显示手型。 |
-| Markdown 预览搜索标记 | `ddab4d3dffb047d91e594c9592a3de0c09f1853a` | 搜索标记与滚动条共用预览的完整轨道。开启缩略图后，正文变窄，标记仍在缩略图右侧的滚动条上。 |
-| 悬浮导航栏 | `a546a22990139478a18d2f95336e43f070581b9f` | 在「设置 → 外观」中切换 `editor.floatingNavigation`，默认显示。编辑区右下角的两个箭头复用后退和前进命令。六点手柄可拖动，松开后按可移动范围的比例把位置写入 `navigationPosition`。默认不透明度 40%，悬停或拖动时完全显示。 |
-| Windows GNU 构建默认图标 | `0746d53367f6c1cda467c078baf95388f019cfae` | 从本机已安装的 `C:\all\software\winc\winc.exe` 提取的四种尺寸与仓库的 `crates/winc-app/assets/winc.ico` 逐字节一致。GNU 构建用 MinGW 的 `windres` 将同一资源转换成 COFF 并嵌入 EXE，MSVC 使用项目原有的资源链接流程。构建读取仓库内的图标。 |
-| 调整钉住的 Markdown 标题列表宽度 | `2350dfbc5e4c3433b17c230b94ad8900847322a7` | 拖动钉住列表右侧的分隔线调整宽度，松开后以 `markdownTocWidth` 写入运行状态。正文保留所需宽度，窗口恢复变宽时沿用已保存的列表宽度。 |
-| 内置代码统计面板与可选 cloc 报告插件 | `9e885c68afdaacfb8648ccfdaf18a111d1110af0` | 状态栏柱状图打开底部面板。按后缀汇总行数和大小，点击后缀查看文件，点击文件打开源码。支持排序、刷新、滚动和拖动调高，开关在「设置 → 模块 → 代码统计」。`plugins/cloc` 通过插件表单选择后缀，生成 Markdown 报告。已安装的旧插件仍会显示文字按钮，可在「设置 → 插件」停用。 |
+| 源码编辑器的 Git 删除标记 | `8cefa41ec0c0a2aa6faeb82de2daa653e2f830d9` | 删除位置在行号栏、缩略图和概览标尺使用主题的 Git 删除色，默认主题为红色。变更卡片标题色与标记一致。 |
+| Markdown 预览缩略图、Git 变更卡片与手型光标 | `c11f38de25780d0fe8415fac71675794dfdc0ca9` | `editor.minimap` 同时控制 Markdown 单独预览中的源码缩略图，设置中搜索 Markdown 可以找到该项。点击定位、拖动滚动与预览同步，左侧原文行号栏和右侧概览显示 Git 变更。单独预览开启缩略图时不会画出分栏对照光标，分栏的对照光标与行号分开。单独预览和分栏预览中，点击行号旁的 Git 标记会打开现有卡片。支持上一处、下一处、回滚和查看差异，回滚可撤销。源码、单独预览和分栏预览中，鼠标悬停在可点击的行号栏 Git 标记上时显示手型。 |
+| Markdown 预览搜索标记 | `f84c7150ee22d4e6016e5c9de9e3d62bfdebaf31` | 搜索标记与滚动条共用预览的完整轨道。开启缩略图后，正文变窄，标记仍在缩略图右侧的滚动条上。 |
+| 悬浮导航栏 | `7975aaadc9353a6e1162d25b10155b1d9c4d16a2` | 在「设置 → 外观」中切换 `editor.floatingNavigation`，默认显示。编辑区右下角的两个箭头复用后退和前进命令。六点手柄可拖动，松开后按可移动范围的比例把位置写入 `navigationPosition`。背景默认不透明度 40%，悬停或拖动时完全显示。 |
+| 悬浮导航栏箭头对比度 | `7603ab512397476a6c44a515415876e483905754` | 箭头独立于背景绘制，使用主题正文色，悬停时使用强调色。禁用箭头使用 52% 不透明度，线宽为 1.8 逻辑像素。 |
+| Windows GNU 构建默认图标 | `7b658dc092460dd7a853a63577b6ef2058a3ff9d` | 从本机已安装的 `C:\all\software\winc\winc.exe` 提取的四种尺寸与仓库的 `crates/winc-app/assets/winc.ico` 逐字节一致。GNU 构建用 MinGW 的 `windres` 将同一资源转换成 COFF 并嵌入 EXE，MSVC 使用项目原有的资源链接流程。构建读取仓库内的图标。 |
+| 调整钉住的 Markdown 标题列表宽度 | `9d820306bfe7655d0d1c94621f0b1458abb086ae` | 拖动钉住列表右侧的分隔线调整宽度，松开后以 `markdownTocWidth` 写入运行状态。正文保留所需宽度，窗口恢复变宽时沿用已保存的列表宽度。 |
+| 内置代码统计面板与可选 cloc 报告插件 | `e911449d291ec6d121d9ddd593396aa3fd0037cf` | 状态栏柱状图打开底部面板。按后缀汇总行数和大小，点击后缀查看文件，点击文件打开源码。支持排序、刷新、滚动和拖动调高，开关在「设置 → 模块 → 代码统计」。`plugins/cloc` 通过插件表单选择后缀，生成 Markdown 报告。已安装的旧插件仍会显示文字按钮，可在「设置 → 插件」停用。 |
 
 2026-12-05 同步保留上游 `97e8ab45` 增大的删除三角和差异视图的对比度改进。Markdown 预览的标记位置与点击范围按新尺寸调整，源码和预览仍使用主题的 Git 删除色。
 
@@ -34,6 +35,8 @@
 
 2026-12-18 同步至 0.3.798。缩略图及统计面板布局已迁入上游拆出的 `app/lifecycle/window/layout.rs`，标题列表拖拽绘制迁入 `view/preview/markdown/outline.rs`。保留上游的图片缩放手型光标及差异、日志页的缩略图限制。
 
+2026-12-20 同步时在 `app/editor/editing.rs` 中保留上游的 `LIVE_WRAP_CHARS` 和本地的 `MinimapScroll`，分别用于窗口缩放时的换行和缩略图滚动定位。
+
 ## 同步上游
 
 从干净的工作区开始。先获取上游 `dev`，备份维护分支，然后把基线后的本地提交逐个重放到最新上游。其他克隆中若还没有 `upstream`，执行一次 `git remote add upstream https://github.com/DEEIX-AI/Winc.git`。
@@ -45,7 +48,7 @@ git status --short
 git fetch --prune upstream
 if ($LASTEXITCODE -ne 0) { throw '获取上游失败' }
 
-$base = '328787a7f01c84ad57085677824131c46189eccc'
+$base = '82a4cca5f4666b069fba7f94e13615e58e3c21f3'
 $backup = "backup/winc-local-features-$(Get-Date -Format yyyyMMdd-HHmmss)"
 git branch $backup
 if ($LASTEXITCODE -ne 0) { throw '创建备份分支失败' }
@@ -99,6 +102,7 @@ cargo build --release --locked -p winc -p winc-pty
 - 2026-12-18 同步至 `328787a7f` 后，按要求跳过测试。Windows x64 GNU 快速 Release 构建临时设置 `CARGO_PROFILE_RELEASE_LTO=off` 和 `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`。已覆盖 `target/release` 中的两个 EXE，核对 SHA-256、主程序版本 0.3.798 和内嵌图标。
 - 2026-12-20 修复搜索标记位置。7 项针对搜索、缩略图、Git 标记和分栏预览的测试通过。新增的像素检查覆盖缩略图开关，并确认缩略图左侧没有残留搜索标记。快速 Release 构建已覆盖 `target/release/winc.exe`，版本仍为 0.3.798。
 - 2026-12-20 新增内置悬浮导航栏。窗口布局变动时需核对缩略图、分栏和底部面板的边界，绘制与鼠标命中共用 `app/nav_bar.rs` 中的布局。按要求跳过测试，完成 Windows x64 GNU 快速 Release 构建，已覆盖 `target/release/winc.exe` 并核对文件哈希、版本及图标。
+- 2026-12-20 同步至 `82a4cca5f` 并调整导航箭头。按要求跳过测试，完成 Windows x64 GNU 快速 Release 构建。已核对 `target/release` 中两个 EXE 的 SHA-256 与构建产物一致，主程序版本仍为 0.3.798，图标与项目资源一致。
 
 ## 内置代码统计面板
 
