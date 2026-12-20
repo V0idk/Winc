@@ -30,7 +30,7 @@ fn markdown_find_marks_stay_on_the_scrollbar_with_a_minimap() {
             panic!("expected two matches");
         };
         let md = &app.preview.markdown;
-        let mark = Ruler::new(md.area, md.height.round() as usize).rect(MARK_LANE, row..row + 1);
+        let mark = Ruler::new(md.area, md.height.round() as usize, 0.0).rect(MARK_LANE, row..row + 1);
         let image = app.frame.renderer.as_ref().unwrap().snapshot().unwrap();
         let y = ((mark.y + mark.h / 2.0) * SCALE) as usize;
         let marked = |x: f32| {

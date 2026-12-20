@@ -153,6 +153,10 @@ impl App {
             self.pointer.drag,
             Drag::DiffSplit { .. } | Drag::CallDivider { .. }
         );
+        let was_navigation = self.dragging_navigation();
+        if was_navigation && button == MouseButton::Left {
+            self.finish_navigation_drag();
+        }
         let was_divider = matches!(
             self.pointer.drag,
             Drag::Splitter { .. }
@@ -199,10 +203,10 @@ impl App {
         }
         // 拖动分隔条期间不重新断行（`sync_wrap`）；松开后重绘，重绘前的布局按最终宽度断行。
         // 松开分栏时去掉拖动高亮，松开表格选区时恢复完整文字卡片。
-        if was_divider || was_split || matches!(text_drag, Drag::Table { card: false, .. }) {
+        if was_divider || was_split || was_navigation || matches!(text_drag, Drag::Table { card: false, .. }) {
             self.request_redraw();
         }
-        if was_scrollbar || was_tab || was_block || was_split {
+        if was_scrollbar || was_tab || was_block || was_split || was_navigation {
             self.refresh_pointer_hover();
         }
         self.update_cursor_icon();

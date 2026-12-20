@@ -212,6 +212,8 @@ pub enum Setting {
     HighlightActiveBracketPair,
     /// 显示状态栏。
     StatusBar,
+    /// 编辑区悬浮导航栏。
+    FloatingNavigation,
     /// 编辑器的标签按文件名加宽，不截短文件名。
     FullTabNames,
     /// 在标签栏最左侧显示后退和前进按钮（`editor.tabBarNavigation`）。

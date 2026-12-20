@@ -203,6 +203,8 @@ pub struct State {
     /// Markdown 预览与实时编辑的代码块是否关闭自动换行、改为横向滚动；默认开启自动换行。
     /// 所有窗口共用，下次启动沿用。
     pub markdown_code_nowrap: bool,
+    /// 悬浮导航栏在可移动范围内的横纵位置，均为 0 到 1 的比例。
+    pub navigation_position: Option<(f32, f32)>,
     /// 用户最近选择的语言（语言的标识），最近的在前，至多 [`State::RECENT_LANGUAGES`] 种。
     pub recent_languages: Vec<String>,
     /// 侧栏宽度（逻辑像素）；`None` 表示没有调整过。所有视图、窗口和仓库共用，下次启动沿用。
@@ -743,6 +745,14 @@ impl State {
         state.markdown_toc_width = widths::read(root, "markdownTocWidth");
         state.markdown_code_nowrap =
             root.get("markdownCodeNowrap").and_then(Json::as_bool) == Some(true);
+        state.navigation_position = root
+            .get("navigationPosition")
+            .and_then(Json::as_array)
+            .and_then(|v| {
+                let [x, y] = v else { return None };
+                let (x, y) = (x.as_number()? as f32, y.as_number()? as f32);
+                ((0.0..=1.0).contains(&x) && (0.0..=1.0).contains(&y)).then_some((x, y))
+            });
         state.vim_keys_noticed = root.get("vimKeysNoticed").and_then(Json::as_bool) == Some(true);
         state.recent_languages = (root.get("recentLanguages").and_then(Json::as_array))
             .unwrap_or_default()
@@ -1001,6 +1011,12 @@ impl State {
         fields.extend(widths::json("markdownTocWidth", self.markdown_toc_width));
         if self.markdown_code_nowrap {
             fields.push(("markdownCodeNowrap", Json::Bool(true)));
+        }
+        if let Some((x, y)) = self.navigation_position {
+            fields.push((
+                "navigationPosition",
+                Json::Array(vec![Json::Number(f64::from(x)), Json::Number(f64::from(y))]),
+            ));
         }
         if self.vim_keys_noticed {
             fields.push(("vimKeysNoticed", Json::Bool(true)));

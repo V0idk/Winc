@@ -46,6 +46,7 @@ mod popup_menu;
 pub(crate) mod preview;
 mod settings;
 pub(crate) use settings::CachedMdLayout;
+mod nav_bar;
 mod shaped;
 mod stats;
 mod status;
@@ -281,6 +282,7 @@ fn draw_contents(app: &mut App, frame: &mut Frame<'_>) {
         app.finish_page_frame();
     }
     draw_pane_dividers(app, frame);
+    nav_bar::draw(app, frame);
     // 窗格增减后，变化之前的画面在新布局上淡出。
     app.draw_pane_motion(frame);
     draw_tab_drop(app, frame);

@@ -63,7 +63,7 @@ pub(super) fn draw_source_gutter(
     let row_of = |line| lines.iter().find(|row| row.line == line);
     let origin = area.y - drawn_scroll(app.preview.markdown.scroll());
     let x = laid.left - DELETED_MARK_MAX_HALF - 1.0;
-    let ruler = Ruler::new(track, (laid.height + laid.pad * 2.0).ceil() as usize);
+    let ruler = Ruler::new(track, (laid.height + laid.pad * 2.0).ceil() as usize, 0.0);
     for (index, h) in hunks.iter().enumerate() {
         let color = line_change_color(p, h);
         let y = y_of(h.new.start);

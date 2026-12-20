@@ -66,7 +66,9 @@ impl App {
             None
         } else if matches!(
             target,
-            Target::NoticeButton(..)
+            Target::Navigation(
+                crate::app::nav_bar::Part::Back | crate::app::nav_bar::Part::Forward
+            ) | Target::NoticeButton(..)
                 | Target::NoticeClose(_)
                 | Target::TreeTool(_)
                 | Target::SidebarButton
@@ -591,7 +593,8 @@ impl App {
         self.settle_outside_press(&target);
         let keeps_preview = matches!(
             target,
-            Target::MarkdownText(_)
+            Target::Navigation(_)
+                | Target::MarkdownText(_)
                 | Target::MarkdownHandle(_)
                 | Target::MarkdownInsert(..)
                 | Target::Scrollbar(Scrollbar::Markdown | Scrollbar::MarkdownTable, _)
@@ -1146,6 +1149,7 @@ impl App {
                 let size = self.layout.plugin_panel.w;
                 self.pointer.drag = Drag::PluginPanelDivider { start: x, size };
             }
+            Target::Navigation(part) => self.press_navigation(part),
             Target::Stats(hit) => self.press_stats(hit, x, y),
             Target::TerminalDivider(dock) => {
                 // 最大化、还原途中按下时停在终点，从当前大小开始拖。

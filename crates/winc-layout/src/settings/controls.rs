@@ -222,6 +222,7 @@ impl Setting {
             | Setting::DiffCollapse
             | Setting::DiffIndentHeuristic
             | Setting::StatusBar
+            | Setting::FloatingNavigation
             | Setting::FullTabNames
             | Setting::TabBarNavigation
             | Setting::TabActionCloseVisibility

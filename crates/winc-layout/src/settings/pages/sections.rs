@@ -132,7 +132,7 @@ fn general() -> Vec<Section> {
 }
 
 fn appearance(listed: &Listed) -> Vec<Section> {
-    let mut interface = vec![S::Zoom, S::StatusBar, S::Animations];
+    let mut interface = vec![S::Zoom, S::StatusBar, S::FloatingNavigation, S::Animations];
     let mut scrolling = vec![S::WheelZoom, S::MouseWheelSpeed];
     if cfg!(any(windows, target_os = "macos")) {
         scrolling.push(S::SmoothScrolling);

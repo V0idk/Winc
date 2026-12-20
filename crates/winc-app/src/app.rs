@@ -17,6 +17,7 @@ mod hover;
 mod input;
 mod lifecycle;
 pub(crate) mod lsp;
+pub(crate) mod nav_bar;
 pub(crate) mod plugins;
 pub(crate) mod preview;
 mod release_notes;
@@ -647,6 +648,9 @@ enum Drag {
         side: usize,
         unit: crate::app::diff::SelectUnit,
         origin: (usize, usize),
+    },
+    Navigation {
+        grab: (f32, f32),
     },
     /// 拖动设置卡片的标题行；`grab` 是按下处相对卡片左上角的位置。
     SettingsCard {
