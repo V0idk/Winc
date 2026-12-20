@@ -11,6 +11,7 @@
 | 源码编辑器的 Git 删除标记 | `9beaafef250d3d0fb4c46d3d8795d36bf034d1f1` | 删除位置在行号栏、缩略图和概览标尺使用主题的 Git 删除色，默认主题为红色。变更卡片标题色与标记一致。 |
 | Markdown 预览缩略图、Git 变更卡片与手型光标 | `183863b51e2cc18bbb0e8cc1b7c4d51bfb1f02ef` | `editor.minimap` 同时控制 Markdown 单独预览中的源码缩略图，设置中搜索 Markdown 可以找到该项。点击定位、拖动滚动与预览同步，左侧原文行号栏和右侧概览显示 Git 变更。单独预览开启缩略图时不会画出分栏对照光标，分栏的对照光标与行号分开。单独预览和分栏预览中，点击行号旁的 Git 标记会打开现有卡片。支持上一处、下一处、回滚和查看差异，回滚可撤销。源码、单独预览和分栏预览中，鼠标悬停在可点击的行号栏 Git 标记上时显示手型。 |
 | Markdown 预览搜索标记 | `ddab4d3dffb047d91e594c9592a3de0c09f1853a` | 搜索标记与滚动条共用预览的完整轨道。开启缩略图后，正文变窄，标记仍在缩略图右侧的滚动条上。 |
+| 悬浮导航栏 | `a546a22990139478a18d2f95336e43f070581b9f` | 在「设置 → 外观」中切换 `editor.floatingNavigation`，默认显示。编辑区右下角的两个箭头复用后退和前进命令。六点手柄可拖动，松开后按可移动范围的比例把位置写入 `navigationPosition`。默认不透明度 40%，悬停或拖动时完全显示。 |
 | Windows GNU 构建默认图标 | `0746d53367f6c1cda467c078baf95388f019cfae` | 从本机已安装的 `C:\all\software\winc\winc.exe` 提取的四种尺寸与仓库的 `crates/winc-app/assets/winc.ico` 逐字节一致。GNU 构建用 MinGW 的 `windres` 将同一资源转换成 COFF 并嵌入 EXE，MSVC 使用项目原有的资源链接流程。构建读取仓库内的图标。 |
 | 调整钉住的 Markdown 标题列表宽度 | `2350dfbc5e4c3433b17c230b94ad8900847322a7` | 拖动钉住列表右侧的分隔线调整宽度，松开后以 `markdownTocWidth` 写入运行状态。正文保留所需宽度，窗口恢复变宽时沿用已保存的列表宽度。 |
 | 内置代码统计面板与可选 cloc 报告插件 | `9e885c68afdaacfb8648ccfdaf18a111d1110af0` | 状态栏柱状图打开底部面板。按后缀汇总行数和大小，点击后缀查看文件，点击文件打开源码。支持排序、刷新、滚动和拖动调高，开关在「设置 → 模块 → 代码统计」。`plugins/cloc` 通过插件表单选择后缀，生成 Markdown 报告。已安装的旧插件仍会显示文字按钮，可在「设置 → 插件」停用。 |
@@ -97,6 +98,7 @@ cargo build --release --locked -p winc -p winc-pty
 - 2026-12-16 同步至 `856da3577` 后，Windows x64 GNU 上通过格式检查和 Clippy。应用、配置、国际化和终端辅助程序共 459 项测试通过，7 项按配置跳过。其中的 cloc 仓库扫描测试单独运行通过，覆盖 24 种后缀、1,880 个文件。Release 产物 `winc.exe` 和 `winc-pty.exe` 已覆盖至 `target/release`，两份文件均已核对 SHA-256，主程序版本为 0.3.601，内嵌图标与项目资源一致。
 - 2026-12-18 同步至 `328787a7f` 后，按要求跳过测试。Windows x64 GNU 快速 Release 构建临时设置 `CARGO_PROFILE_RELEASE_LTO=off` 和 `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`。已覆盖 `target/release` 中的两个 EXE，核对 SHA-256、主程序版本 0.3.798 和内嵌图标。
 - 2026-12-20 修复搜索标记位置。7 项针对搜索、缩略图、Git 标记和分栏预览的测试通过。新增的像素检查覆盖缩略图开关，并确认缩略图左侧没有残留搜索标记。快速 Release 构建已覆盖 `target/release/winc.exe`，版本仍为 0.3.798。
+- 2026-12-20 新增内置悬浮导航栏。窗口布局变动时需核对缩略图、分栏和底部面板的边界，绘制与鼠标命中共用 `app/nav_bar.rs` 中的布局。按要求跳过测试，完成 Windows x64 GNU 快速 Release 构建，已覆盖 `target/release/winc.exe` 并核对文件哈希、版本及图标。
 
 ## 内置代码统计面板
 
