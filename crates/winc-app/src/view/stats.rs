@@ -14,15 +14,23 @@ fn header(app: &App, frame: &mut Frame<'_>, hits: &mut Vec<(Rect, Hit)>) {
     let card = s.card;
     let bar = Rect::new(card.x, card.y, card.w, HEADER);
     let mut right = bar.right() - 6.;
-    for hit in [Hit::Hide, Hit::Refresh, Hit::FollowSelection] {
+    for hit in [Hit::Hide, Hit::Refresh, Hit::Selection, Hit::Exclusions, Hit::Directories, Hit::GitIgnore] {
         let slot = Rect::new(right - 24., bar.y + 5., 24., 24.);
         let hover = app.pointer.hover == Hover::Stats(hit);
-        let active = hit == Hit::FollowSelection && s.follow;
+        let active = (hit == Hit::Selection && !s.folders.is_empty())
+            || (hit == Hit::Exclusions && s.filters.suffixes.as_deref().is_some_and(|v| {
+                !v.is_empty() && v != crate::app::stats::DEFAULT_EXCLUSIONS
+            }))
+            || (hit == Hit::Directories && s.filters.directories.is_some())
+            || (hit == Hit::GitIgnore && !s.filters.include_ignored);
         draw_button(frame, p, slot, bar, hover, active);
         let color = if active { p.accent } else if hover { p.text } else { p.text_muted };
         match hit {
             Hit::Hide => icons::collapse(frame, center(slot), icons::Direction::Down, color, bar),
-            Hit::FollowSelection => icons::folder_small(frame, center(slot), color, bar),
+            Hit::Directories => icons::gear(frame, center(slot), color, bar),
+            Hit::GitIgnore => icons::branch_small(frame, center(slot), color, bar),
+            Hit::Exclusions => icons::filter(frame, center(slot), color, bar),
+            Hit::Selection => icons::folder_small(frame, center(slot), color, bar),
             _ => icons::refresh(frame, center(slot), color, bar),
         }
         hits.push((slot, hit));
@@ -30,7 +38,7 @@ fn header(app: &App, frame: &mut Frame<'_>, hits: &mut Vec<(Rect, Hit)>) {
     }
     chart(frame, (bar.x + 18., center(bar).1), p.accent, bar);
     let mut x = ui_text_small(frame, app, bar.x + 32., bar, t!("stats-title"), p.text, bar) + 14.;
-    if s.follow && right - x > 140.0 {
+    if right - x > 140.0 {
         let label = match s.folders.as_slice() {
             [] => t!("stats-all").to_string(),
             [dir] => winc_editor::display_name(dir).to_string(),

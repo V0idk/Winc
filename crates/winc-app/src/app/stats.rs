@@ -3,7 +3,6 @@ pub(crate) mod scan;
 use super::{App, Drag, UserEvent};
 use cpui_render::Rect;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
 use winc_editor::EntryKind;
 use winc_editor::shell::Cancel;
 use winc_i18n::t;
@@ -11,6 +10,15 @@ use winc_theme::ISLAND_GAP;
 
 pub(crate) const ROW: f32 = 26.0;
 pub(crate) const HEADER: f32 = 34.0;
+// 本机 cloc 的 Not_Code_Extension 默认项。清空面板过滤条件不会改变 cloc 的语言识别。
+pub(crate) const DEFAULT_EXCLUSIONS: &str = concat!(
+    ".1,.2,.3,.4,.5,.6,.7,.8,.9,.a,.ad,.afm,.arc,.arj,",
+    ".au,.bak,.bdf,.bmp,.bz2,.csv,.desktop,.dic,.doc,.elc,.eps,.fig,.gif,.gz,",
+    ".h5,.hdf,.in,.jpg,.kdelnk,.man,.mf,.mp3,.n,.o,.o.cmd,.o.d,.pbm,.pdf,",
+    ".pfb,.png,.ppt,.pptx,.ps,.sgm,.sgml,.so,.Tag,.tfm,.tgz,.tiff,.tsv,.vf,",
+    ".wav,.xbm,.xls,.xlsx,.xpm,.Y,.Z,.zip,.gitattributes,.gitignore,.gitmodules",
+);
+
 const MIN: f32 = HEADER + ROW * 4.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -38,7 +46,10 @@ pub enum Hit {
     Divider,
     Body,
     Refresh,
-    FollowSelection,
+    Selection,
+    Exclusions,
+    Directories,
+    GitIgnore,
     Hide,
     Overview,
     Group(usize),
@@ -128,9 +139,8 @@ pub(crate) struct Panel {
     pub message: String,
     pub loading: Option<Cancel>,
     root: Option<PathBuf>,
-    pub follow: bool,
+    pub filters: scan::Filters,
     pub folders: Vec<PathBuf>,
-    refresh_at: Option<Instant>,
     generation: u64,
     height: Option<f32>,
 }
@@ -195,7 +205,6 @@ impl Panel {
         if let Some(token) = self.loading.take() {
             token.cancel();
         }
-        self.refresh_at = None;
         self.folders.clear();
         self.open = false;
         self.groups.clear();
@@ -228,7 +237,7 @@ impl App {
 
     // 单选时保留合并目录行里点中的那一级。多选可能只剩一项，当前行也可能刚被取消。
     fn stats_folders(&self) -> Vec<PathBuf> {
-        let Some(ws) = self.editor.workspace.as_ref().filter(|_| self.stats.follow) else {
+        let Some(ws) = self.editor.workspace.as_ref() else {
             return Vec::new();
         };
         let Some(index) = ws.selected else {
@@ -257,39 +266,10 @@ impl App {
         folders
     }
 
-    pub(in crate::app) fn stats_tick(&mut self, now: Instant) -> Option<Instant> {
-        if !self.stats.open || !self.stats.follow {
-            return None;
-        }
-        let folders = self.stats_folders();
-        if folders != self.stats.folders {
-            self.stats.folders = folders;
-            self.stats.refresh_at = Some(now + Duration::from_millis(180));
-            // 在等待连续多选结束期间，也不接受上次扫描的结果。
-            self.cancel_stats();
-            self.stats.message = t!("stats-loading").to_string();
-            self.stats.hits.clear();
-            self.request_redraw();
-        }
-        let at = self.stats.refresh_at?;
-        if now < at {
-            return Some(at);
-        }
-        self.refresh_stats();
-        None
-    }
-
-    fn cancel_stats(&mut self) {
-        if let Some(cancel) = self.stats.loading.take() {
-            cancel.cancel();
-            self.stats.generation += 1;
-        }
-    }
-
     fn refresh_stats(&mut self) {
-        self.cancel_stats();
-        self.stats.refresh_at = None;
-        self.stats.folders = self.stats_folders();
+        if let Some(token) = self.stats.loading.take() {
+            token.cancel();
+        }
         self.stats.hits.clear();
         self.stats.root = self.stats_root().map(Path::to_owned);
         self.stats.generation += 1;
@@ -307,11 +287,12 @@ impl App {
             return;
         };
         let folders = self.stats.folders.clone();
+        let filters = self.stats.filters.clone();
         let shell = self.format.formatter.shell().clone();
         let cancel = Cancel::default();
         self.stats.loading = Some(cancel.clone());
         std::thread::spawn(move || {
-            let result = scan::run(&root, &folders, &shell, &cancel);
+            let result = scan::run(&root, &folders, &filters, &shell, &cancel);
             let _ = proxy.send_event(UserEvent::StatsReady(id, result));
         });
     }
@@ -354,10 +335,31 @@ impl App {
         let s = &mut self.stats;
         match hit {
             Hit::Hide => return self.toggle_stats(),
-            Hit::Refresh => self.refresh_stats(),
-            Hit::FollowSelection => {
-                s.follow = !s.follow;
+            Hit::Refresh => {
+                s.folders.clear();
                 self.refresh_stats();
+            }
+            Hit::Selection => {
+                self.stats.folders = self.stats_folders();
+                self.refresh_stats();
+            }
+            Hit::GitIgnore => s.filters.include_ignored = !s.filters.include_ignored,
+            Hit::Exclusions | Hit::Directories => {
+                let mut field = crate::field::TextField::default();
+                let directories = hit == Hit::Directories;
+                let text = if directories {
+                    s.filters.directories.as_deref().unwrap_or_else(|| {
+                        if s.root.as_deref().is_some_and(scan::in_git) {
+                            ""
+                        } else {
+                            scan::DEFAULT_DIRS
+                        }
+                    })
+                } else {
+                    s.filters.suffixes.as_deref().unwrap_or(DEFAULT_EXCLUSIONS)
+                };
+                field.set_text(text);
+                self.open_prompt(super::PromptKind::StatsExclusions { directories }, field);
             }
             Hit::Horizontal | Hit::Vertical => {
                 let Some((thumb, _)) = s.hits.iter().find(|(_, h)| *h == hit) else {

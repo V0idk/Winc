@@ -83,6 +83,8 @@ pub enum PromptKind {
     GoTo,
     /// 十六进制视图里转到偏移（`⌃G`）。
     GoToOffset,
+    /// 代码统计的临时排除列表。
+    StatsExclusions { directories: bool },
     /// 储藏改动的说明（可为空）。
     Stash,
     /// 储藏这些文件的更改时输入说明。

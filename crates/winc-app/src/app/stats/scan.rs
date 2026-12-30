@@ -8,9 +8,69 @@ use winc_config::Json;
 use winc_editor::shell::{Cancel, Feed, Kept, Shell, capture_background};
 use winc_i18n::t;
 
+pub(crate) const DEFAULT_DIRS: &str = ".git,.svn,.hg,.venv,node_modules,target,__pycache__";
+
+#[derive(Default, Clone)]
+pub(crate) struct Filters {
+    pub suffixes: Option<String>,
+    pub directories: Option<String>,
+    pub include_ignored: bool,
+}
+
+impl Filters {
+    pub(crate) fn set(&mut self, directories: bool, input: &str) {
+        let mut items = Vec::new();
+        for item in input.split([',', '，']).map(str::trim).filter(|s| !s.is_empty()) {
+            let name = if directories {
+                item.to_owned()
+            } else {
+                format!(".{}", item.trim_start_matches('.'))
+            };
+            if !items.contains(&name) {
+                items.push(name);
+            }
+        }
+        let value = Some(items.join(","));
+        if directories {
+            self.directories = value;
+        } else {
+            self.suffixes = value.filter(|s| s != super::DEFAULT_EXCLUSIONS);
+        }
+    }
+
+    fn excludes_file(&self, path: &Path) -> bool {
+        let Some(list) = &self.suffixes else {
+            // 未编辑时由 cloc 应用其内置的非代码文件规则。
+            return false;
+        };
+        let Some(name) = path.file_name() else {
+            return false;
+        };
+        let name = name.to_string_lossy();
+        list.split(',').any(|ext| {
+            !ext.is_empty()
+                && name.get(name.len().saturating_sub(ext.len())..)
+                    .is_some_and(|tail| tail.eq_ignore_ascii_case(ext))
+        })
+    }
+
+    fn excludes_dir(&self, path: &Path, git: bool) -> bool {
+        let defaults = if git { "" } else { DEFAULT_DIRS };
+        let list = self.directories.as_deref().unwrap_or(defaults);
+        !list.is_empty() && path.iter().any(|part| {
+            list.split(',').any(|dir| part.to_string_lossy().eq_ignore_ascii_case(dir))
+        })
+    }
+}
+
+pub(crate) fn in_git(root: &Path) -> bool {
+    root.ancestors().any(|p| fs::exists(p.join(".git")))
+}
+
 fn git_files(
     root: &Path,
     dirs: &BTreeSet<&Path>,
+    filters: &Filters,
     shell: &Shell,
     cancel: &Cancel,
 ) -> Result<Option<Vec<u8>>, String> {
@@ -18,23 +78,19 @@ fn git_files(
         return Ok(None);
     };
     let mut cmd = shell.command(&git);
+    cmd.current_dir(root).args(["ls-files", "-z", "--cached", "--others"]);
+    if !filters.include_ignored {
+        cmd.arg("--exclude-standard");
+    }
     let result = capture_background(
-        cmd.current_dir(root).args([
-            "ls-files",
-            "-z",
-            "--cached",
-            "--others",
-            "--exclude-standard",
-            "--",
-            ".",
-        ]),
+        cmd.args(["--", "."]),
         Feed::Once(vec![]),
         cancel,
         Kept::Whole,
         |_, _| {},
     );
     if let Some(error) = result.failure {
-        return if root.ancestors().any(|p| fs::exists(p.join(".git"))) {
+        return if in_git(root) {
             Err(error)
         } else {
             Ok(None)
@@ -52,6 +108,12 @@ fn git_files(
         if !dirs.is_empty() && !Path::new(name).ancestors().any(|p| dirs.contains(p)) {
             continue;
         }
+        let relative = Path::new(name);
+        if filters.excludes_file(relative)
+            || relative.parent().is_some_and(|dir| filters.excludes_dir(dir, true))
+        {
+            continue;
+        }
         let path = root.join(name);
         if fs::symlink_metadata(path).is_ok_and(|m| m.is_file()) {
             list.extend_from_slice(b"./");
@@ -65,6 +127,7 @@ fn git_files(
 pub(crate) fn run(
     root: &Path,
     folders: &[PathBuf],
+    filters: &Filters,
     shell: &Shell,
     cancel: &Cancel,
 ) -> Result<Vec<Group>, String> {
@@ -91,7 +154,7 @@ pub(crate) fn run(
         if dirs.contains(Path::new("")) {
             dirs.clear();
         }
-        for mut group in scan_root(base, &dirs, shell, cancel)? {
+        for mut group in scan_root(base, &dirs, filters, shell, cancel)? {
             if base != root {
                 for row in &mut group.files {
                     row.name = base.join(&row.name).to_string_lossy().replace('\\', "/");
@@ -111,6 +174,7 @@ pub(crate) fn run(
 fn scan_root(
     root: &Path,
     dirs: &BTreeSet<&Path>,
+    filters: &Filters,
     shell: &Shell,
     cancel: &Cancel,
 ) -> Result<Vec<Group>, String> {
@@ -125,31 +189,49 @@ fn scan_root(
         "--skip-uniqueness",
         "--timeout=30",
     ]);
-    let input = match git_files(root, dirs, shell, cancel)? {
+    let input = match git_files(root, dirs, filters, shell, cancel)? {
         Some(files) if files.is_empty() => return Ok(vec![]),
         Some(files) => {
             cmd.arg("--list-file=-");
             files
         }
         None => {
-            cmd.arg("--exclude-dir=.git,.svn,.hg,.venv,node_modules,target,__pycache__");
-            if dirs.is_empty() {
-                cmd.arg(".");
-                Vec::new()
-            } else {
-                cmd.arg("--list-file=-");
-                let mut input = Vec::new();
-                for dir in dirs {
-                    let path = dir.to_string_lossy();
-                    if path.contains(['\r', '\n']) {
-                        return Err(t!("stats-invalid").to_string());
-                    }
-                    input.extend_from_slice(b"./");
-                    input.extend_from_slice(path.as_bytes());
-                    input.push(b'\n');
-                }
-                input
+            // 目录名和后缀来自用户输入，只在 Rust 中匹配，不拼接到命令行。
+            let mut pending: Vec<_> = dirs.iter().map(|dir| dir.to_path_buf()).collect();
+            if pending.is_empty() {
+                pending.push(PathBuf::new());
             }
+            let mut input = Vec::new();
+            while let Some(dir) = pending.pop() {
+                if cancel.is_cancelled() {
+                    return Ok(Vec::new());
+                }
+                if filters.excludes_dir(&dir, false) {
+                    continue;
+                }
+                for entry in fs::read_dir(root.join(&dir)).map_err(|e| e.to_string())? {
+                    if cancel.is_cancelled() {
+                        return Ok(Vec::new());
+                    }
+                    let entry = entry.map_err(|e| e.to_string())?;
+                    let path = dir.join(entry.name);
+                    if entry.kind == fs::Kind::Dir {
+                        pending.push(path);
+                    } else if entry.kind == fs::Kind::File && !filters.excludes_file(&path) {
+                        let name = path.to_string_lossy();
+                        if !name.contains(['\r', '\n']) {
+                            input.extend_from_slice(b"./");
+                            input.extend_from_slice(name.replace('\\', "/").as_bytes());
+                            input.push(b'\n');
+                        }
+                    }
+                }
+            }
+            if input.is_empty() {
+                return Ok(Vec::new());
+            }
+            cmd.arg("--list-file=-");
+            input
         }
     };
     // cloc 统计超时也可能返回成功，避免把不完整的结果显示为合计。

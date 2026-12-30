@@ -218,7 +218,7 @@ impl Hover {
                     CommitTarget::File(_) | CommitTarget::Dir(_) | CommitTarget::Sticky(..)
                 )
                 | Hover::Navigation(_)
-                | Hover::Stats(stats::Hit::Refresh | stats::Hit::FollowSelection | stats::Hit::File(_) | stats::Hit::Hide)
+                | Hover::Stats(stats::Hit::Refresh | stats::Hit::Selection | stats::Hit::Exclusions | stats::Hit::Directories | stats::Hit::GitIgnore | stats::Hit::File(_) | stats::Hit::Hide)
                 | Hover::GitPanel(
                     git::panel::PanelHit::ToEditor
                         | git::panel::PanelHit::ToPanel
