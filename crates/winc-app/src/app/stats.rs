@@ -125,6 +125,7 @@ pub(crate) struct Group {
 #[derive(Default)]
 pub(crate) struct Panel {
     pub open: bool,
+    pub idle: bool,
     pub card: Rect,
     pub hits: Vec<(Rect, Hit)>,
     pub groups: Vec<Group>,
@@ -228,8 +229,11 @@ impl App {
         if self.stats.open {
             self.stats.close()
         } else if self.stats_enabled() {
+            // 打开时仅绑定当前项目，等用户选择统计范围后再启动扫描。
+            self.stats.root = self.stats_root().map(Path::to_owned);
             self.stats.open = true;
-            self.refresh_stats();
+            self.stats.idle = true;
+            self.stats.message = t!("stats-idle").to_string();
         }
         self.relayout();
         self.request_redraw();
@@ -261,6 +265,7 @@ impl App {
     }
 
     fn refresh_stats(&mut self) {
+        self.stats.idle = false;
         if let Some(token) = self.stats.loading.take() {
             token.cancel();
         }
@@ -297,7 +302,7 @@ impl App {
 
     pub(in crate::app) fn receive_stats(&mut self, id: u64, result: Result<Vec<Group>, String>) {
         let s = &mut self.stats;
-        if !s.open || s.generation != id {
+        if !s.open || s.idle || s.generation != id {
             return;
         }
         s.loading = None;

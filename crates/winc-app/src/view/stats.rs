@@ -38,6 +38,9 @@ fn header(app: &App, frame: &mut Frame<'_>, hits: &mut Vec<(Rect, Hit)>) {
     }
     chart(frame, (bar.x + 18., center(bar).1), p.accent, bar);
     let mut x = ui_text_small(frame, app, bar.x + 32., bar, t!("stats-title"), p.text, bar) + 14.;
+    if s.idle {
+        return;
+    }
     if right - x > 140.0 {
         let label = match s.folders.as_slice() {
             [] => t!("stats-all").to_string(),

@@ -654,6 +654,7 @@ stats-desc = 在状态栏显示代码统计按钮，使用 cloc 按文件后缀�
 stats-local = 请打开本地项目或本地文件
 stats-missing = 找不到 cloc，请将 cloc 加入 PATH 后刷新
 stats-invalid = 无法读取 cloc 的统计结果
+stats-idle = 点击右上角的文件夹图标统计选中目录，或点击刷新图标统计整个项目。
 stats-loading = 正在统计项目文件…
 stats-empty = 未找到 cloc 能识别的源文件
 stats-no-extension = 无后缀

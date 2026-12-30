@@ -27,6 +27,10 @@ fn code_stats_panel() {
         .0;
     click(&mut app, middle(button));
     assert!(app.stats.open);
+    assert!(app.stats.idle && app.stats.loading.is_none());
+    paint(&mut app);
+    press(&mut app, Hit::Refresh);
+    assert!(!app.stats.idle);
     let result = scan::parse(
         &dir,
         r#"{
@@ -83,6 +87,11 @@ fn code_stats_panel() {
     assert_eq!(app.layout.editor.h, h);
     app.receive_stats(2, Err("closed".to_owned()));
     assert_ne!(app.stats.message, "closed");
+    app.toggle_stats();
+    app.receive_stats(2, Err("late".to_owned()));
+    assert!(app.stats.idle && app.stats.loading.is_none());
+    assert_ne!(app.stats.message, "late");
+    app.toggle_stats();
     app.settings_toggle(Setting::CodeStatsModule);
     let (restored, warnings) = Config::parse(&app.config.to_json());
     assert!(warnings.is_empty(), "{warnings:?}");
@@ -109,8 +118,9 @@ fn count_folder_selection_on_click() {
     let i = ws.row_of(&a).unwrap();
     ws.toggle(i);
     ws.select_paths(&[a.clone(), child.clone(), b.clone()]);
-    assert!(app.stats.folders.is_empty());
+    assert!(app.stats.folders.is_empty() && app.stats.idle);
     press(&mut app, Hit::Selection);
+    assert!(!app.stats.idle);
     assert_eq!(app.stats.folders, [a, child.clone(), b]);
     shoot(&mut app, "code-stats-selection");
     app.editor.workspace.as_mut().unwrap().select_paths(&[child.clone()]);
@@ -242,6 +252,7 @@ fn code_stats_checkout() {
     let mut app = app_with(dir, false);
     app.open_path(&dir.join("crates/winc-app/src/app/stats.rs"));
     app.toggle_stats();
+    app.press_stats(Hit::Refresh, 0.0, 0.0);
     app.receive_stats(1, Ok(groups));
     eprintln!(
         "{} extensions, {} files, {} code",

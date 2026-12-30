@@ -775,6 +775,7 @@ stats-desc = Show a status bar button to count local project lines by extension 
 stats-local = Open a local project or file
 stats-missing = Add cloc to PATH and refresh
 stats-invalid = Invalid cloc output
+stats-idle = Click the folder icon to count selected folders or refresh to count the entire project.
 stats-loading = Counting project files…
 stats-empty = No source files recognized by cloc
 stats-no-extension = No suffix
