@@ -11,7 +11,14 @@ pub(super) fn draw(app: &mut App, frame: &mut Frame<'_>) {
     let dragging = app.dragging_navigation();
     let active = dragging || matches!(app.pointer.hover, Hover::Navigation(_));
     frame.with_opacity(if active { 1.0 } else { 0.4 }, |frame| {
-        draw_card(frame, p, bar.rect, bar.rect.h / 2.0, p.popup_bg);
+        let radius = bar.rect.h / 2.0;
+        if active {
+            draw_card(frame, p, bar.rect, radius, p.popup_bg);
+        } else {
+            // 半透明胶囊会透出阴影遮罩的矩形边缘，静止时只绘制底色和轮廓。
+            frame.rounded(bar.rect, radius, p.popup_bg);
+            stroke_card_border(frame, p, bar.rect.inset(0.5, 0.5), radius - 0.5, bar.rect);
+        }
         let (gx, gy) = center(bar.slot(Part::Grip));
         let grip = if dragging || app.pointer.hover == Hover::Navigation(Part::Grip) {
             p.accent
