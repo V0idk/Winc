@@ -673,6 +673,7 @@ stats-size = 大小
 stats-min-size = 最小
 stats-max-size = 最大
 stats-avg-size = 平均大小
+stats-directory-tip = 排除目录（默认项始终保留，直接选中可统计）
 stats-selection = 统计当前选中的文件夹（支持多选）
 stats-exclusions = 排除后缀
 stats-exclusion-hint = 逗号分隔，刷新生效

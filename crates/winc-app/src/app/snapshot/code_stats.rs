@@ -111,11 +111,11 @@ fn count_folder_selection_on_click() {
     ws.select_paths(&[a.clone(), child.clone(), b.clone()]);
     assert!(app.stats.folders.is_empty());
     press(&mut app, Hit::Selection);
-    assert_eq!(app.stats.folders, [a, b]);
+    assert_eq!(app.stats.folders, [a, child.clone(), b]);
     shoot(&mut app, "code-stats-selection");
     app.editor.workspace.as_mut().unwrap().select_paths(&[child.clone()]);
     paint(&mut app);
-    assert_eq!(app.stats.folders.len(), 2);
+    assert_eq!(app.stats.folders.len(), 3);
     press(&mut app, Hit::Selection);
     assert_eq!(app.stats.folders, [child]);
     press(&mut app, Hit::Exclusions);
@@ -127,13 +127,56 @@ fn count_folder_selection_on_click() {
     assert_eq!(app.bars.goto_input.as_ref().unwrap().text(), scan::DEFAULT_DIRS);
     app.bars.goto_input.as_mut().unwrap().set_text("dist,out");
     app.submit_prompt();
-    assert_eq!(app.stats.filters.directories.as_deref(), Some("dist,out"));
+    assert_eq!(app.stats.filters.directories, Some(format!("{},dist,out", scan::DEFAULT_DIRS)));
     paint(&mut app);
     press(&mut app, Hit::GitIgnore);
     assert!(app.stats.filters.include_ignored);
     assert_eq!(app.stats.folders.len(), 1);
     press(&mut app, Hit::Refresh);
     assert!(app.stats.folders.is_empty());
+}
+
+#[test]
+#[ignore = "requires cloc and git"]
+fn explicit_folder_overrides_exclusion() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let shell = winc_editor::format::Formatter::default().shell().clone();
+    let a = root.join("src");
+    let b = a.join("target");
+    let c = b.join("dist");
+    std::fs::create_dir_all(&c).unwrap();
+    std::fs::create_dir_all(a.join("dist")).unwrap();
+    for dir in [&a, &b, &c, &a.join("dist")] {
+        std::fs::write(dir.join("test.py"), b"x = 1\n").unwrap();
+    }
+    std::fs::write(b.join("omit.rs"), b"fn main() {}\n").unwrap();
+    let mut filters = scan::Filters::default();
+    filters.set(true, "dist, target, DIST");
+    assert_eq!(filters.directories, Some(format!("{},dist", scan::DEFAULT_DIRS)));
+    filters.set(false, ".rs");
+    let check = |paths: &[PathBuf], expected: u64| {
+        let groups = scan::run(root, &[], paths, &filters, &shell, &Cancel::default()).unwrap();
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].summary.files, expected);
+    };
+    for mode in 0..3 {
+        if mode == 1 {
+            let git = shell.find("git").unwrap();
+            assert!(shell.command(&git).current_dir(root).args(["init", "-q"])
+                .output().unwrap().status.success());
+        } else if mode == 2 {
+            std::fs::write(root.join(".gitignore"), b"target/\n").unwrap();
+        }
+        check(&[], 1);
+        check(std::slice::from_ref(&b), 1);
+        check(std::slice::from_ref(&c), 1);
+        check(&[a.clone(), b.clone(), c.clone()], 3);
+        let extra = [root.to_owned()];
+        let selected = [a.clone(), b.clone(), c.clone()];
+        let groups = scan::run(&root.join("other"), &extra, &selected, &filters, &shell, &Cancel::default()).unwrap();
+        assert_eq!(groups[0].summary.files, 3);
+    }
 }
 
 #[test]
@@ -151,7 +194,7 @@ fn code_stats_checkout() {
     for name in ["文件 A.py", "copy.py"] {
         winc_backend::fs::write(root.join(name), b"# note\nx = 1\n").unwrap();
     }
-    let simple = scan::run(root, &[], &scan::Filters::default(), &shell, &Cancel::default()).unwrap();
+    let simple = scan::run(root, &[], &[], &scan::Filters::default(), &shell, &Cancel::default()).unwrap();
     assert_eq!(simple.len(), 1);
     assert_eq!(simple[0].summary.code, 2);
     assert_eq!(simple[0].summary.comments, 2);
@@ -160,14 +203,14 @@ fn code_stats_checkout() {
         std::fs::create_dir(dir).unwrap();
         std::fs::write(dir.join("inside.py"), b"x = 1\n").unwrap();
     }
-    let scoped = scan::run(root, &dirs, &scan::Filters::default(), &shell, &Cancel::default()).unwrap();
+    let scoped = scan::run(root, &[], &dirs, &scan::Filters::default(), &shell, &Cancel::default()).unwrap();
     assert_eq!(scoped[0].summary.files, 2);
     let mut filters = scan::Filters::default();
     filters.set(true, "dir A");
-    let one = scan::run(root, &dirs, &filters, &shell, &Cancel::default()).unwrap();
-    assert_eq!(one[0].summary.files, 1);
+    let forced = scan::run(root, &[], &dirs, &filters, &shell, &Cancel::default()).unwrap();
+    assert_eq!(forced[0].summary.files, 2);
     filters.set(false, ".xxx，.PY");
-    assert!(scan::run(root, &dirs, &filters, &shell, &Cancel::default()).unwrap().is_empty());
+    assert!(scan::run(root, &[], &dirs, &filters, &shell, &Cancel::default()).unwrap().is_empty());
     filters.set(false, "");
     filters.set(true, "");
     let git = shell.find("git").unwrap();
@@ -182,20 +225,20 @@ fn code_stats_checkout() {
             .success()
     );
     winc_backend::fs::write(root.join(".gitignore"), b"copy.py\ndir A/inside.py\n").unwrap();
-    let scoped = scan::run(root, &dirs, &scan::Filters::default(), &shell, &Cancel::default()).unwrap();
+    let scoped = scan::run(root, &[], &dirs, &scan::Filters::default(), &shell, &Cancel::default()).unwrap();
     assert_eq!(scoped[0].summary.files, 1);
     assert_eq!(scoped[0].files[0].name, "资料/inside.py");
     filters.include_ignored = true;
-    let all = scan::run(root, &dirs, &filters, &shell, &Cancel::default()).unwrap();
+    let all = scan::run(root, &[], &dirs, &filters, &shell, &Cancel::default()).unwrap();
     assert_eq!(all[0].summary.files, 2);
-    let tracked = scan::run(root, &[], &scan::Filters::default(), &shell, &Cancel::default()).unwrap();
+    let tracked = scan::run(root, &[], &[], &scan::Filters::default(), &shell, &Cancel::default()).unwrap();
     let py = tracked
         .iter()
         .find(|group| group.summary.name == ".py")
         .unwrap();
     assert_eq!(py.summary.files, 2);
     assert!(py.files.iter().any(|row| row.name == "文件 A.py"));
-    let groups = scan::run(dir, &[], &scan::Filters::default(), &shell, &Cancel::default()).unwrap();
+    let groups = scan::run(dir, &[], &[], &scan::Filters::default(), &shell, &Cancel::default()).unwrap();
     let mut app = app_with(dir, false);
     app.open_path(&dir.join("crates/winc-app/src/app/stats.rs"));
     app.toggle_stats();

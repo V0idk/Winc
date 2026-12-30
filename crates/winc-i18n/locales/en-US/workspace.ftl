@@ -794,6 +794,7 @@ stats-size = Size
 stats-min-size = Min size
 stats-max-size = Max size
 stats-avg-size = Avg size
+stats-directory-tip = Exclude folders (defaults retained, explicit selections override)
 stats-selection = Count selected folders
 stats-exclusions = Exclude suffixes
 stats-exclusion-hint = Comma-separated. Refresh to apply.

@@ -5,7 +5,7 @@ use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use winc_backend::fs;
 use winc_config::Json;
-use winc_editor::shell::{Cancel, Feed, Kept, Shell, capture_background};
+use winc_editor::shell::{BackgroundExit, Cancel, Feed, Kept, Shell, capture_background};
 use winc_i18n::t;
 
 pub(crate) const DEFAULT_DIRS: &str = ".git,.svn,.hg,.venv,node_modules,target,__pycache__";
@@ -19,20 +19,24 @@ pub(crate) struct Filters {
 
 impl Filters {
     pub(crate) fn set(&mut self, directories: bool, input: &str) {
-        let mut items = Vec::new();
+        let mut items: Vec<String> = if directories {
+            DEFAULT_DIRS.split(',').map(str::to_owned).collect()
+        } else {
+            Vec::new()
+        };
         for item in input.split([',', '，']).map(str::trim).filter(|s| !s.is_empty()) {
             let name = if directories {
                 item.to_owned()
             } else {
                 format!(".{}", item.trim_start_matches('.'))
             };
-            if !items.contains(&name) {
+            if !items.iter().any(|old| old.eq_ignore_ascii_case(&name)) {
                 items.push(name);
             }
         }
         let value = Some(items.join(","));
         if directories {
-            self.directories = value;
+            self.directories = value.filter(|s| s != DEFAULT_DIRS);
         } else {
             self.suffixes = value.filter(|s| s != super::DEFAULT_EXCLUSIONS);
         }
@@ -54,17 +58,53 @@ impl Filters {
         })
     }
 
-    fn excludes_dir(&self, path: &Path, git: bool) -> bool {
-        let defaults = if git { "" } else { DEFAULT_DIRS };
-        let list = self.directories.as_deref().unwrap_or(defaults);
-        !list.is_empty() && path.iter().any(|part| {
+    fn excludes_dir(&self, path: &Path) -> bool {
+        let list = self.directories.as_deref().unwrap_or(DEFAULT_DIRS);
+        path.iter().any(|part| {
             list.split(',').any(|dir| part.to_string_lossy().eq_ignore_ascii_case(dir))
         })
     }
 }
 
-pub(crate) fn in_git(root: &Path) -> bool {
+fn in_git(root: &Path) -> bool {
     root.ancestors().any(|p| fs::exists(p.join(".git")))
+}
+
+// 显式选中的目录是扫描起点。只对起点之下的目录应用排除规则。
+// 同时选中父子目录时，子目录交给自己的起点扫描，避免重复。
+fn walk(
+    root: &Path,
+    dirs: &BTreeSet<&Path>,
+    mut pending: Vec<PathBuf>,
+    filters: &Filters,
+    cancel: &Cancel,
+) -> Result<Vec<u8>, String> {
+    let mut input = Vec::new();
+    while let Some(dir) = pending.pop() {
+        if cancel.is_cancelled() {
+            return Ok(Vec::new());
+        }
+        for entry in fs::read_dir(root.join(&dir)).map_err(|e| e.to_string())? {
+            if cancel.is_cancelled() {
+                return Ok(Vec::new());
+            }
+            let entry = entry.map_err(|e| e.to_string())?;
+            let path = dir.join(&entry.name);
+            if entry.kind == fs::Kind::Dir {
+                if !dirs.contains(path.as_path()) && !filters.excludes_dir(Path::new(&entry.name)) {
+                    pending.push(path);
+                }
+            } else if entry.kind == fs::Kind::File && !filters.excludes_file(&path) {
+                let name = path.to_string_lossy();
+                if !name.contains(['\r', '\n']) {
+                    input.extend_from_slice(b"./");
+                    input.extend_from_slice(name.replace('\\', "/").as_bytes());
+                    input.push(b'\n');
+                }
+            }
+        }
+    }
+    Ok(input)
 }
 
 fn git_files(
@@ -96,7 +136,32 @@ fn git_files(
             Ok(None)
         };
     }
-    let mut list = Vec::new();
+    // 若整个选中目录被 Git 忽略，单独遍历它。其他选区仍然尊重 Git 忽略规则。
+    let mut forced = BTreeSet::new();
+    if !filters.include_ignored && dirs.iter().any(|d| !d.as_os_str().is_empty()) {
+        let mut paths = Vec::new();
+        for dir in dirs.iter().filter(|d| !d.as_os_str().is_empty()) {
+            paths.extend_from_slice(dir.to_string_lossy().replace('\\', "/").as_bytes());
+            paths.extend_from_slice(b"/\0");
+        }
+        let check = capture_background(
+            shell.command(&git).current_dir(root).args(["check-ignore", "-z", "--stdin"]),
+            Feed::Once(paths),
+            cancel,
+            Kept::Whole,
+            |_, _| {},
+        );
+        if !matches!(check.exit, BackgroundExit::Code(0 | 1)) {
+            return Err(check.failure.unwrap_or_else(|| t!("stats-invalid").to_string()));
+        }
+        for path in check.stdout.split_terminator('\0') {
+            if let Some(&dir) = dirs.get(Path::new(path)) {
+                forced.insert(dir);
+            }
+        }
+    }
+    let pending = forced.iter().map(|dir| dir.to_path_buf()).collect();
+    let mut list = walk(root, dirs, pending, filters, cancel)?;
     let mut seen = BTreeSet::new();
     for name in result.stdout.split_terminator('\0') {
         if cancel.is_cancelled() {
@@ -105,12 +170,20 @@ fn git_files(
         if name.contains(['\r', '\n']) || !seen.insert(name) {
             continue;
         }
-        if !dirs.is_empty() && !Path::new(name).ancestors().any(|p| dirs.contains(p)) {
-            continue;
-        }
         let relative = Path::new(name);
+        let within = if dirs.is_empty() {
+            relative
+        } else {
+            let Some(start) = relative.ancestors().find(|p| dirs.contains(p)) else {
+                continue;
+            };
+            if forced.contains(start) {
+                continue;
+            }
+            relative.strip_prefix(start).unwrap()
+        };
         if filters.excludes_file(relative)
-            || relative.parent().is_some_and(|dir| filters.excludes_dir(dir, true))
+            || within.parent().is_some_and(|dir| filters.excludes_dir(dir))
         {
             continue;
         }
@@ -126,6 +199,7 @@ fn git_files(
 
 pub(crate) fn run(
     root: &Path,
+    extra: &[PathBuf],
     folders: &[PathBuf],
     filters: &Filters,
     shell: &Shell,
@@ -139,20 +213,17 @@ pub(crate) fn run(
         if winc_backend::is_remote(dir) || winc_editor::wsl::locate_here(dir).is_some() {
             return Err(t!("stats-local").to_string());
         }
-        if let Ok(relative) = dir.strip_prefix(root) {
-            batches.entry(root).or_default().insert(relative);
-        } else {
-            // 附加工作区可位于另一个仓库，按自身的 Git 规则扫描。
-            batches.entry(dir.as_path()).or_default();
-        }
+        // 同一工作区内的父子选区放进同一批，附加工作区也按各自根目录的 Git 规则处理。
+        let base = std::iter::once(root)
+            .chain(extra.iter().map(PathBuf::as_path))
+            .find(|base| dir.starts_with(base))
+            .ok_or_else(|| t!("stats-local").to_string())?;
+        batches.entry(base).or_default().insert(dir.strip_prefix(base).unwrap());
     }
     let mut groups = BTreeMap::<String, Group>::new();
-    for (base, mut dirs) in batches {
+    for (base, dirs) in batches {
         if cancel.is_cancelled() {
             return Ok(Vec::new());
-        }
-        if dirs.contains(Path::new("")) {
-            dirs.clear();
         }
         for mut group in scan_root(base, &dirs, filters, shell, cancel)? {
             if base != root {
@@ -190,50 +261,19 @@ fn scan_root(
         "--timeout=30",
     ]);
     let input = match git_files(root, dirs, filters, shell, cancel)? {
-        Some(files) if files.is_empty() => return Ok(vec![]),
-        Some(files) => {
-            cmd.arg("--list-file=-");
-            files
-        }
+        Some(files) => files,
         None => {
-            // 目录名和后缀来自用户输入，只在 Rust 中匹配，不拼接到命令行。
             let mut pending: Vec<_> = dirs.iter().map(|dir| dir.to_path_buf()).collect();
             if pending.is_empty() {
                 pending.push(PathBuf::new());
             }
-            let mut input = Vec::new();
-            while let Some(dir) = pending.pop() {
-                if cancel.is_cancelled() {
-                    return Ok(Vec::new());
-                }
-                if filters.excludes_dir(&dir, false) {
-                    continue;
-                }
-                for entry in fs::read_dir(root.join(&dir)).map_err(|e| e.to_string())? {
-                    if cancel.is_cancelled() {
-                        return Ok(Vec::new());
-                    }
-                    let entry = entry.map_err(|e| e.to_string())?;
-                    let path = dir.join(entry.name);
-                    if entry.kind == fs::Kind::Dir {
-                        pending.push(path);
-                    } else if entry.kind == fs::Kind::File && !filters.excludes_file(&path) {
-                        let name = path.to_string_lossy();
-                        if !name.contains(['\r', '\n']) {
-                            input.extend_from_slice(b"./");
-                            input.extend_from_slice(name.replace('\\', "/").as_bytes());
-                            input.push(b'\n');
-                        }
-                    }
-                }
-            }
-            if input.is_empty() {
-                return Ok(Vec::new());
-            }
-            cmd.arg("--list-file=-");
-            input
+            walk(root, dirs, pending, filters, cancel)?
         }
     };
+    if input.is_empty() {
+        return Ok(Vec::new());
+    }
+    cmd.arg("--list-file=-");
     // cloc 统计超时也可能返回成功，避免把不完整的结果显示为合计。
     let stderr = Arc::new(Mutex::new(Vec::new()));
     let errors = stderr.clone();

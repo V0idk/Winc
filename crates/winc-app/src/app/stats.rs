@@ -251,19 +251,13 @@ impl App {
                 .into_iter()
                 .collect();
         }
-        let mut folders = Vec::new();
-        let mut i = 0;
-        let rows = ws.rows();
-        while let Some(entry) = rows.get(i) {
-            if entry.kind == EntryKind::Dir && ws.is_selected(i) {
-                folders.push(entry.path.clone());
-                // 选中父目录后跳过其整棵子树。
-                i = entry.end.max(i + 1);
-            } else {
-                i += 1;
-            }
-        }
-        folders
+        // 保留被显式选中的子目录，即使其父目录也被选中。
+        ws.rows()
+            .iter()
+            .enumerate()
+            .filter(|(i, entry)| entry.kind == EntryKind::Dir && ws.is_selected(*i))
+            .map(|(_, entry)| entry.path.clone())
+            .collect()
     }
 
     fn refresh_stats(&mut self) {
@@ -287,12 +281,16 @@ impl App {
             return;
         };
         let folders = self.stats.folders.clone();
+        let extra: Vec<_> = self.editor.workspace.iter()
+            .flat_map(|ws| ws.folders().skip(1))
+            .map(Path::to_owned)
+            .collect();
         let filters = self.stats.filters.clone();
         let shell = self.format.formatter.shell().clone();
         let cancel = Cancel::default();
         self.stats.loading = Some(cancel.clone());
         std::thread::spawn(move || {
-            let result = scan::run(&root, &folders, &filters, &shell, &cancel);
+            let result = scan::run(&root, &extra, &folders, &filters, &shell, &cancel);
             let _ = proxy.send_event(UserEvent::StatsReady(id, result));
         });
     }
@@ -348,13 +346,7 @@ impl App {
                 let mut field = crate::field::TextField::default();
                 let directories = hit == Hit::Directories;
                 let text = if directories {
-                    s.filters.directories.as_deref().unwrap_or_else(|| {
-                        if s.root.as_deref().is_some_and(scan::in_git) {
-                            ""
-                        } else {
-                            scan::DEFAULT_DIRS
-                        }
-                    })
+                    s.filters.directories.as_deref().unwrap_or(scan::DEFAULT_DIRS)
                 } else {
                     s.filters.suffixes.as_deref().unwrap_or(DEFAULT_EXCLUSIONS)
                 };

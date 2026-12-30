@@ -944,7 +944,7 @@ pub(in crate::view) fn tooltip(app: &App) -> Option<(Rect, String)> {
                 Hit::Refresh => t!("stats-refresh").to_owned(),
                 Hit::Selection => t!("stats-selection").to_owned(),
                 Hit::Exclusions => t!("stats-exclusions").to_owned(),
-                Hit::Directories => t!("stats-directories").to_owned(),
+                Hit::Directories => t!("stats-directory-tip").to_owned(),
                 Hit::GitIgnore if app.stats.filters.include_ignored => t!("stats-git-off").to_owned(),
                 Hit::GitIgnore => t!("stats-git-on").to_owned(),
                 Hit::Hide => t!("stats-hide").to_owned(),
