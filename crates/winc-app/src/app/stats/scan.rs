@@ -1,14 +1,19 @@
 //! 在 Winc 的工具环境中统计本地项目。文件名只通过标准输入传给 cloc。
 use super::{Group, Row};
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::{Component, Path};
+use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use winc_backend::fs;
 use winc_config::Json;
 use winc_editor::shell::{Cancel, Feed, Kept, Shell, capture_background};
 use winc_i18n::t;
 
-fn git_files(root: &Path, shell: &Shell, cancel: &Cancel) -> Result<Option<Vec<u8>>, String> {
+fn git_files(
+    root: &Path,
+    dirs: &BTreeSet<&Path>,
+    shell: &Shell,
+    cancel: &Cancel,
+) -> Result<Option<Vec<u8>>, String> {
     let Some(git) = shell.find("git") else {
         return Ok(None);
     };
@@ -44,6 +49,9 @@ fn git_files(root: &Path, shell: &Shell, cancel: &Cancel) -> Result<Option<Vec<u
         if name.contains(['\r', '\n']) || !seen.insert(name) {
             continue;
         }
+        if !dirs.is_empty() && !Path::new(name).ancestors().any(|p| dirs.contains(p)) {
+            continue;
+        }
         let path = root.join(name);
         if fs::symlink_metadata(path).is_ok_and(|m| m.is_file()) {
             list.extend_from_slice(b"./");
@@ -54,7 +62,58 @@ fn git_files(root: &Path, shell: &Shell, cancel: &Cancel) -> Result<Option<Vec<u
     Ok(Some(list))
 }
 
-pub(crate) fn run(root: &Path, shell: &Shell, cancel: &Cancel) -> Result<Vec<Group>, String> {
+pub(crate) fn run(
+    root: &Path,
+    folders: &[PathBuf],
+    shell: &Shell,
+    cancel: &Cancel,
+) -> Result<Vec<Group>, String> {
+    let mut batches = BTreeMap::<&Path, BTreeSet<&Path>>::new();
+    if folders.is_empty() {
+        batches.entry(root).or_default();
+    }
+    for dir in folders {
+        if winc_backend::is_remote(dir) || winc_editor::wsl::locate_here(dir).is_some() {
+            return Err(t!("stats-local").to_string());
+        }
+        if let Ok(relative) = dir.strip_prefix(root) {
+            batches.entry(root).or_default().insert(relative);
+        } else {
+            // 附加工作区可位于另一个仓库，按自身的 Git 规则扫描。
+            batches.entry(dir.as_path()).or_default();
+        }
+    }
+    let mut groups = BTreeMap::<String, Group>::new();
+    for (base, mut dirs) in batches {
+        if cancel.is_cancelled() {
+            return Ok(Vec::new());
+        }
+        if dirs.contains(Path::new("")) {
+            dirs.clear();
+        }
+        for mut group in scan_root(base, &dirs, shell, cancel)? {
+            if base != root {
+                for row in &mut group.files {
+                    row.name = base.join(&row.name).to_string_lossy().replace('\\', "/");
+                }
+            }
+            let target = groups.entry(group.summary.name.clone()).or_insert_with(|| Group {
+                summary: Row { name: group.summary.name.clone(), ..Row::default() },
+                files: Vec::new(),
+            });
+            target.summary.add(&group.summary);
+            target.files.append(&mut group.files);
+        }
+    }
+    Ok(groups.into_values().collect())
+}
+
+fn scan_root(
+    root: &Path,
+    dirs: &BTreeSet<&Path>,
+    shell: &Shell,
+    cancel: &Cancel,
+) -> Result<Vec<Group>, String> {
     let cloc = shell
         .find("cloc")
         .ok_or_else(|| t!("stats-missing").to_string())?;
@@ -66,18 +125,31 @@ pub(crate) fn run(root: &Path, shell: &Shell, cancel: &Cancel) -> Result<Vec<Gro
         "--skip-uniqueness",
         "--timeout=30",
     ]);
-    let input = match git_files(root, shell, cancel)? {
+    let input = match git_files(root, dirs, shell, cancel)? {
         Some(files) if files.is_empty() => return Ok(vec![]),
         Some(files) => {
             cmd.arg("--list-file=-");
             files
         }
         None => {
-            cmd.args([
-                "--exclude-dir=.git,.svn,.hg,.venv,node_modules,target,__pycache__",
-                ".",
-            ]);
-            vec![]
+            cmd.arg("--exclude-dir=.git,.svn,.hg,.venv,node_modules,target,__pycache__");
+            if dirs.is_empty() {
+                cmd.arg(".");
+                Vec::new()
+            } else {
+                cmd.arg("--list-file=-");
+                let mut input = Vec::new();
+                for dir in dirs {
+                    let path = dir.to_string_lossy();
+                    if path.contains(['\r', '\n']) {
+                        return Err(t!("stats-invalid").to_string());
+                    }
+                    input.extend_from_slice(b"./");
+                    input.extend_from_slice(path.as_bytes());
+                    input.push(b'\n');
+                }
+                input
+            }
         }
     };
     // cloc 统计超时也可能返回成功，避免把不完整的结果显示为合计。

@@ -93,6 +93,42 @@ fn code_stats_panel() {
 }
 
 #[test]
+fn follow_folder_selection() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let a = root.join("a");
+    let child = a.join("child");
+    let b = root.join("b");
+    std::fs::create_dir_all(&child).unwrap();
+    std::fs::create_dir(&b).unwrap();
+    let mut app = app_with(root, false);
+    app.toggle_stats();
+    paint(&mut app);
+    let ws = app.editor.workspace.as_mut().unwrap();
+    ws.set_compact(false);
+    let i = ws.row_of(&a).unwrap();
+    ws.toggle(i);
+    ws.select_paths(&[a.clone(), child.clone(), b.clone()]);
+    assert!(app.stats.folders.is_empty());
+    press(&mut app, Hit::FollowSelection);
+    assert_eq!(app.stats.folders, [a, b]);
+    shoot(&mut app, "code-stats-selection");
+    app.editor.workspace.as_mut().unwrap().select_paths(&[child.clone()]);
+    let now = std::time::Instant::now();
+    let at = app.stats_tick(now).unwrap();
+    assert!(at > now);
+    assert_eq!(app.stats.folders, [child]);
+    assert!(app.stats_tick(at).is_none());
+    app.editor.workspace.as_mut().unwrap().select(None);
+    let at = app.stats_tick(at).unwrap();
+    assert!(app.stats.folders.is_empty());
+    assert!(app.stats_tick(at).is_none());
+    paint(&mut app);
+    press(&mut app, Hit::FollowSelection);
+    assert!(!app.stats.follow && app.stats.folders.is_empty());
+}
+
+#[test]
 #[ignore = "requires cloc and scans the checkout"]
 fn code_stats_checkout() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -107,10 +143,17 @@ fn code_stats_checkout() {
     for name in ["文件 A.py", "copy.py"] {
         winc_backend::fs::write(root.join(name), b"# note\nx = 1\n").unwrap();
     }
-    let simple = scan::run(root, &shell, &Cancel::default()).unwrap();
+    let simple = scan::run(root, &[], &shell, &Cancel::default()).unwrap();
     assert_eq!(simple.len(), 1);
     assert_eq!(simple[0].summary.code, 2);
     assert_eq!(simple[0].summary.comments, 2);
+    let dirs = [root.join("dir A"), root.join("资料")];
+    for dir in &dirs {
+        std::fs::create_dir(dir).unwrap();
+        std::fs::write(dir.join("inside.py"), b"x = 1\n").unwrap();
+    }
+    let scoped = scan::run(root, &dirs, &shell, &Cancel::default()).unwrap();
+    assert_eq!(scoped[0].summary.files, 2);
     let git = shell.find("git").unwrap();
     assert!(
         shell
@@ -122,15 +165,18 @@ fn code_stats_checkout() {
             .status
             .success()
     );
-    winc_backend::fs::write(root.join(".gitignore"), b"copy.py\n").unwrap();
-    let tracked = scan::run(root, &shell, &Cancel::default()).unwrap();
+    winc_backend::fs::write(root.join(".gitignore"), b"copy.py\ndir A/inside.py\n").unwrap();
+    let scoped = scan::run(root, &dirs, &shell, &Cancel::default()).unwrap();
+    assert_eq!(scoped[0].summary.files, 1);
+    assert_eq!(scoped[0].files[0].name, "资料/inside.py");
+    let tracked = scan::run(root, &[], &shell, &Cancel::default()).unwrap();
     let py = tracked
         .iter()
         .find(|group| group.summary.name == ".py")
         .unwrap();
-    assert_eq!(py.summary.files, 1);
-    assert_eq!(py.files[0].name, "文件 A.py");
-    let groups = scan::run(dir, &shell, &Cancel::default()).unwrap();
+    assert_eq!(py.summary.files, 2);
+    assert!(py.files.iter().any(|row| row.name == "文件 A.py"));
+    let groups = scan::run(dir, &[], &shell, &Cancel::default()).unwrap();
     let mut app = app_with(dir, false);
     app.open_path(&dir.join("crates/winc-app/src/app/stats.rs"));
     app.toggle_stats();

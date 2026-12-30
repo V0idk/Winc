@@ -14,13 +14,15 @@ fn header(app: &App, frame: &mut Frame<'_>, hits: &mut Vec<(Rect, Hit)>) {
     let card = s.card;
     let bar = Rect::new(card.x, card.y, card.w, HEADER);
     let mut right = bar.right() - 6.;
-    for hit in [Hit::Hide, Hit::Refresh] {
+    for hit in [Hit::Hide, Hit::Refresh, Hit::FollowSelection] {
         let slot = Rect::new(right - 24., bar.y + 5., 24., 24.);
         let hover = app.pointer.hover == Hover::Stats(hit);
-        draw_button(frame, p, slot, bar, hover, false);
-        let color = if hover { p.text } else { p.text_muted };
+        let active = hit == Hit::FollowSelection && s.follow;
+        draw_button(frame, p, slot, bar, hover, active);
+        let color = if active { p.accent } else if hover { p.text } else { p.text_muted };
         match hit {
             Hit::Hide => icons::collapse(frame, center(slot), icons::Direction::Down, color, bar),
+            Hit::FollowSelection => icons::folder_small(frame, center(slot), color, bar),
             _ => icons::refresh(frame, center(slot), color, bar),
         }
         hits.push((slot, hit));
@@ -28,6 +30,15 @@ fn header(app: &App, frame: &mut Frame<'_>, hits: &mut Vec<(Rect, Hit)>) {
     }
     chart(frame, (bar.x + 18., center(bar).1), p.accent, bar);
     let mut x = ui_text_small(frame, app, bar.x + 32., bar, t!("stats-title"), p.text, bar) + 14.;
+    if s.follow && right - x > 140.0 {
+        let label = match s.folders.as_slice() {
+            [] => t!("stats-all").to_string(),
+            [dir] => winc_editor::display_name(dir).to_string(),
+            dirs => t!("stats-folders", count = dirs.len()),
+        };
+        let text = ellipsize(frame, &label, app.fonts.ui_small, (right - x - 90.0).min(160.0));
+        x = ui_text_small(frame, app, x, bar, &text, p.accent, bar) + 12.0;
+    }
     // 当前后缀排在总览旁，窄窗口也能看出正在查看哪个后缀。
     let tabs = std::iter::once((Hit::Overview, t!("stats-overview"), s.selected.is_none())).chain(
         s.selected

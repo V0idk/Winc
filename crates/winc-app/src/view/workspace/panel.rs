@@ -942,6 +942,7 @@ pub(in crate::view) fn tooltip(app: &App) -> Option<(Rect, String)> {
             let rect = app.stats.hits.iter().find(|(_, h)| *h == hit)?.0;
             let label = match hit {
                 Hit::Refresh => t!("stats-refresh").to_owned(),
+                Hit::FollowSelection => t!("stats-follow").to_owned(),
                 Hit::Hide => t!("stats-hide").to_owned(),
                 Hit::File(i) => app
                     .stats

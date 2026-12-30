@@ -1364,6 +1364,7 @@ impl App {
             self.request_redraw();
         }
 
+        earliest(&mut wake, self.stats_tick(now));
         earliest(&mut wake, self.tree_drag_tick(now));
         #[cfg(all(unix, not(target_os = "macos")))]
         earliest(&mut wake, self.xim_tick(now));
